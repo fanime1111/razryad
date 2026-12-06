@@ -1,4 +1,3 @@
-// Три режима сложности. Множители применяет движок при старте матча.
 
 export type DifficultyId = 'easy' | 'normal' | 'hard'
 
@@ -8,7 +7,6 @@ export interface DifficultyDef {
   nameBe: string
   hint: string
   hintBe: string
-  /** Множители для врагов и наград. */
   enemyHp: number
   enemyDamage: number
   enemySpeed: number

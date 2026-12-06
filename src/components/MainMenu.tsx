@@ -9,13 +9,16 @@ import {
   Gauge,
   Gamepad2,
   House,
+  Infinity as InfinityIcon,
   Keyboard,
   MapPin,
   Play,
   RadioTower,
+  ScrollText,
   Sparkles,
   Sunrise,
   Swords,
+  Trophy,
   Volume2,
   VolumeX,
   Warehouse,
@@ -44,10 +47,14 @@ interface MainMenuProps {
   records: Records
   openedCount: number
   muted: boolean
+  sparks: number
   setup: MatchSetup
   onSetupChange: (setup: MatchSetup) => void
   onPlay: () => void
+  onStory: () => void
   onEnergodex: () => void
+  onShop: () => void
+  onAchievements: () => void
   onToggleMute: () => void
 }
 
@@ -74,16 +81,21 @@ export function MainMenu({
   records,
   openedCount,
   muted,
+  sparks,
   setup,
   onSetupChange,
   onPlay,
+  onStory,
   onEnergodex,
+  onShop,
+  onAchievements,
   onToggleMute,
 }: MainMenuProps) {
   const { t, lang } = useI18n()
   const stats = [
     { value: formatTime(records.bestTimeSec), label: t('bestTime'), Icon: Clock3 },
     { value: String(records.bestKills), label: t('bestKills'), Icon: Swords },
+    { value: formatTime(records.bestEndlessSec), label: t('endlessRecord'), Icon: InfinityIcon },
     { value: `${openedCount}/${FACTS.length}`, label: t('inDex'), Icon: BookOpen },
   ]
   const locationDef = LOCATION_BY_ID[setup.location] ?? LOCATION_BY_ID.apartment
@@ -116,6 +128,17 @@ export function MainMenu({
               <Clock3 className="h-3.5 w-3.5 text-ember" aria-hidden />
               {t('matchFiveMin')}
             </div>
+            <button
+              type="button"
+              onClick={onShop}
+              className="inline-flex items-center gap-1.5 rounded-full border border-ember/25 bg-ember/10 px-3 py-1.5 text-[11px] font-bold text-ember transition-colors hover:border-ember/45 hover:bg-ember/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ember"
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden />
+              <span className="tabular-nums">{sparks.toLocaleString(lang === 'be' ? 'be-BY' : 'ru-RU')}</span>
+              <span className="text-[9px] font-semibold uppercase tracking-[0.1em] text-ember/70">
+                {t('sparksLabel')}
+              </span>
+            </button>
             <LanguageSwitch />
             <button
               type="button"
@@ -138,11 +161,6 @@ export function MainMenu({
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, ease: 'easeOut' }}
           >
-            <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-ember/20 bg-ember/[0.08] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-ember-soft">
-              <Sparkles className="h-3 w-3" aria-hidden />
-              {t('marathon')}
-            </div>
-
             <h1 className="text-[44px] leading-[0.95] font-black tracking-[-0.035em] text-white sm:text-6xl lg:text-7xl">
               {t('headlinePre')} <span className="text-ember">{t('headlineAccent')}</span>
               <br />
@@ -158,7 +176,7 @@ export function MainMenu({
                 <Sparkles className="h-3.5 w-3.5 text-violet-300" aria-hidden />
                 {t('modeLabel')}
               </div>
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-3 gap-1.5">
                 <button
                   type="button"
                   onClick={() => onSetupChange({ ...setup, mode: 'classic' })}
@@ -171,6 +189,19 @@ export function MainMenu({
                 >
                   <Swords className="h-3.5 w-3.5" aria-hidden />
                   {t('modeClassic')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSetupChange({ ...setup, mode: 'endless' })}
+                  aria-pressed={setup.mode === 'endless'}
+                  className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ember ${
+                    setup.mode === 'endless'
+                      ? 'border-rose/40 bg-rose/10 text-rose-200'
+                      : 'border-white/10 bg-white/[0.03] text-slate-400 hover:border-white/20 hover:text-slate-200'
+                  }`}
+                >
+                  <InfinityIcon className="h-3.5 w-3.5" aria-hidden />
+                  {t('modeEndless')}
                 </button>
                 <button
                   type="button"
@@ -187,7 +218,11 @@ export function MainMenu({
                 </button>
               </div>
               <p className="mt-1.5 min-h-5 text-[10px] leading-relaxed text-slate-500">
-                {setup.mode === 'sandbox' ? t('modeSandboxHint') : t('modeClassicHint')}
+                {setup.mode === 'sandbox'
+                  ? t('modeSandboxHint')
+                  : setup.mode === 'endless'
+                    ? t('modeEndlessHint')
+                    : t('modeClassicHint')}
               </p>
             </div>
 
@@ -269,13 +304,13 @@ export function MainMenu({
               </div>
             </div>
 
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+            <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <motion.button
                 type="button"
                 onClick={onPlay}
                 whileHover={{ y: -1 }}
                 whileTap={{ scale: 0.985 }}
-                className="group inline-flex items-center justify-center gap-3 rounded-2xl bg-ember px-6 py-4 text-[15px] font-bold text-[#1a1205] shadow-[0_18px_44px_-18px_rgba(242,184,75,0.75)] transition-colors hover:bg-ember-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ember"
+                className="group inline-flex items-center justify-center gap-3 whitespace-nowrap rounded-2xl bg-ember px-6 py-4 text-[15px] font-bold text-[#1a1205] shadow-[0_18px_44px_-18px_rgba(242,184,75,0.75)] transition-colors hover:bg-ember-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ember"
               >
                 <Play className="h-4 w-4 fill-current" aria-hidden />
                 {t('startMatch')}
@@ -295,9 +330,42 @@ export function MainMenu({
                 <BookOpen className="h-4 w-4 text-slate-400" aria-hidden />
                 {t('energodex')}
               </motion.button>
+
+              <motion.button
+                type="button"
+                onClick={onStory}
+                whileHover={{ y: -1 }}
+                whileTap={{ scale: 0.985 }}
+                className="inline-flex items-center justify-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.035] px-5 py-4 text-[15px] font-semibold text-slate-200 transition-colors hover:border-white/20 hover:bg-white/[0.06] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ember"
+              >
+                <ScrollText className="h-4 w-4 text-slate-400" aria-hidden />
+                {t('story')}
+              </motion.button>
+
+              <motion.button
+                type="button"
+                onClick={onShop}
+                whileHover={{ y: -1 }}
+                whileTap={{ scale: 0.985 }}
+                className="inline-flex items-center justify-center gap-2.5 rounded-2xl border border-ember/20 bg-ember/[0.06] px-5 py-4 text-[15px] font-semibold text-ember transition-colors hover:border-ember/40 hover:bg-ember/[0.12] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ember"
+              >
+                <Sparkles className="h-4 w-4" aria-hidden />
+                {t('shop')}
+              </motion.button>
+
+              <motion.button
+                type="button"
+                onClick={onAchievements}
+                whileHover={{ y: -1 }}
+                whileTap={{ scale: 0.985 }}
+                className="inline-flex items-center justify-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.035] px-5 py-4 text-[15px] font-semibold text-slate-200 transition-colors hover:border-white/20 hover:bg-white/[0.06] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ember"
+              >
+                <Trophy className="h-4 w-4 text-slate-400" aria-hidden />
+                {t('achievements')}
+              </motion.button>
             </div>
 
-            <div className="mt-8 grid max-w-md grid-cols-3 gap-3">
+            <div className="mt-8 grid max-w-xl grid-cols-2 gap-3 sm:grid-cols-4">
               {stats.map((stat) => (
                 <div key={stat.label} className="border-l border-white/10 pl-3">
                   <div className="flex items-center gap-1.5">
@@ -407,14 +475,6 @@ export function MainMenu({
             </div>
           </motion.div>
         </div>
-
-        <footer className="flex items-center justify-between border-t border-white/[0.05] pt-4 text-[11px] text-slate-600">
-          <span>{t('footerEvent')}</span>
-          <span className="inline-flex items-center gap-1.5">
-            <Zap className="h-3 w-3 text-ember" aria-hidden />
-            {t('wins')}: {records.victories}
-          </span>
-        </footer>
       </div>
     </div>
   )

@@ -3,30 +3,37 @@ import {
   BadgeCheck,
   BatteryCharging,
   BookOpen,
+  Flame,
   Gift,
   Home,
   Leaf,
   RotateCcw,
+  Shield,
   Skull,
+  Sparkles,
   Timer,
   TrendingUp,
-  TriangleAlert,
   Trophy,
   Zap,
 } from 'lucide-react'
+import { ACHIEVEMENT_BY_ID } from '../data/achievements'
 import { EQUIVALENTS } from '../data/equivalents'
 import { FACTS } from '../data/facts'
 import { factContent } from '../data/localize'
-import type { Records, RunStats } from '../game/types'
+import { SYNERGIES } from '../data/synergies'
+import type { GameMode, Records, RunStats } from '../game/types'
 import { useI18n } from '../i18n'
 import { ContentIcon } from './ContentIcon'
 import { LanguageSwitch } from './LanguageSwitch'
 
 interface GameOverProps {
   result: 'blackout' | 'victory'
+  mode: GameMode
   stats: RunStats | null
   records: Records
   newFactIds: string[]
+  newAchievementIds: string[]
+  sparksEarned: number
   onRestart: () => void
   onMenu: () => void
 }
@@ -46,14 +53,18 @@ function formatEnergy(value: number): string {
 
 export function GameOver({
   result,
+  mode,
   stats,
   records,
   newFactIds,
+  newAchievementIds,
+  sparksEarned,
   onRestart,
   onMenu,
 }: GameOverProps) {
   const { lang, t } = useI18n()
   const victory = result === 'victory'
+  const endless = mode === 'endless'
   const energy = stats?.energySavedKwh ?? 0
   const phoneCharges = Math.round(energy / EQUIVALENTS.phoneChargeKwh)
   const teaCups = Math.round(energy / EQUIVALENTS.teaCupKwh)
@@ -61,13 +72,34 @@ export function GameOver({
   const newFacts = newFactIds
     .map((id) => FACTS.find((fact) => fact.id === id))
     .filter((fact): fact is (typeof FACTS)[number] => Boolean(fact))
+  const runSynergies = SYNERGIES.filter((def) => (stats?.synergyIds ?? []).includes(def.id))
+  const newAchievements = newAchievementIds
+    .map((id) => ACHIEVEMENT_BY_ID[id])
+    .filter((item): item is (typeof ACHIEVEMENT_BY_ID)[string] => Boolean(item))
 
   const detailedStats = [
     { label: t('goKills'), value: stats?.kills ?? 0, Icon: Skull },
-    { label: t('goLevel'), value: stats?.level ?? 1, Icon: TrendingUp },
+    { label: t('goSynergies'), value: runSynergies.length, Icon: Sparkles },
+    { label: t('goBestCombo'), value: Math.round(stats?.bestCombo ?? 0), Icon: Flame },
+    {
+      label: t('goDamageTaken'),
+      value: Math.round(stats?.damageTaken ?? 0),
+      Icon: Shield,
+    },
     { label: t('goChests'), value: stats?.chests ?? 0, Icon: Gift },
-    { label: t('goErrors'), value: stats?.wrongAnswers ?? 0, Icon: TriangleAlert },
+    { label: t('goLevel'), value: stats?.level ?? 1, Icon: TrendingUp },
   ]
+
+  const badge = endless
+    ? t('goEndlessBadge')
+    : victory
+      ? t('goWinBadge')
+      : t('goLoseBadge')
+  const bodyText = endless
+    ? t('goEndlessText')
+    : victory
+      ? t('goVictoryText')
+      : t('goDefeatText')
 
   return (
     <div className="relative flex h-full w-full items-center justify-center overflow-y-auto px-4 py-8">
@@ -88,12 +120,14 @@ export function GameOver({
       >
         <div className="flex items-center justify-between gap-2">
           <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-[9px] font-semibold uppercase tracking-[0.2em] text-slate-500">
-            {victory ? (
+            {endless ? (
+              <Timer className="h-3 w-3 text-rose" aria-hidden />
+            ) : victory ? (
               <Trophy className="h-3 w-3 text-mint" aria-hidden />
             ) : (
               <Zap className="h-3 w-3 text-rose" aria-hidden />
             )}
-            {victory ? t('goWinBadge') : t('goLoseBadge')}
+            {badge}
           </div>
           <div className="flex items-center gap-2">
             <span className="hidden text-[9px] uppercase tracking-[0.2em] text-slate-600 sm:inline">
@@ -111,7 +145,9 @@ export function GameOver({
                 : 'border-rose/25 bg-rose/10 text-rose'
             }`}
           >
-            {victory ? (
+            {endless ? (
+              <Timer className="h-6 w-6" aria-hidden />
+            ) : victory ? (
               <Trophy className="h-6 w-6" aria-hidden />
             ) : (
               <Zap className="h-6 w-6" aria-hidden />
@@ -119,10 +155,10 @@ export function GameOver({
           </div>
 
           <h1 className="mt-4 text-4xl font-black tracking-[-0.03em] text-white sm:text-5xl">
-            {victory ? t('goVictory') : t('goDefeat')}
+            {victory && !endless ? t('goVictory') : t('goDefeat')}
           </h1>
           <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-slate-400">
-            {victory ? t('goVictoryText') : t('goDefeatText')}
+            {bodyText}
           </p>
         </div>
 
@@ -175,7 +211,7 @@ export function GameOver({
           </p>
         </div>
 
-        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="mt-3 grid grid-cols-3 gap-2">
           {detailedStats.map((item) => (
             <div
               key={item.label}
@@ -193,6 +229,55 @@ export function GameOver({
             </div>
           ))}
         </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-2xl border border-violet-400/20 bg-violet-400/[0.05] px-4 py-3">
+          <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-violet-300/80">
+            <Sparkles className="h-3.5 w-3.5" aria-hidden />
+            {t('goSynergies')}
+          </span>
+          {runSynergies.length > 0 ? (
+            runSynergies.map((def) => (
+              <span
+                key={def.id}
+                title={lang === 'be' ? def.descriptionBe : def.description}
+                className="inline-flex items-center gap-1 rounded-full border border-violet-400/30 bg-violet-400/10 px-2 py-1 text-[10px] font-semibold text-violet-200"
+              >
+                <span aria-hidden>{def.icon}</span>
+                {lang === 'be' ? def.nameBe : def.name}
+              </span>
+            ))
+          ) : (
+            <span className="text-[11px] text-slate-500">{t('goNoSynergies')}</span>
+          )}
+        </div>
+
+        <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-ember/20 bg-ember/[0.055] px-4 py-3">
+          <span className="inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-ember/80">
+            <Sparkles className="h-3.5 w-3.5" aria-hidden />
+            {t('goSparks')}
+          </span>
+          <span className="text-lg font-black tabular-nums text-ember">+{sparksEarned}</span>
+        </div>
+
+        {newAchievements.length > 0 && (
+          <div className="mt-3 rounded-2xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
+            <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
+              <Trophy className="h-3.5 w-3.5 text-ember" aria-hidden />
+              {t('goNewAchievements', { count: newAchievements.length })}
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {newAchievements.map((item) => (
+                <span
+                  key={item.id}
+                  className="inline-flex items-center gap-1 rounded-full border border-ember/25 bg-ember/10 px-2 py-1 text-[10px] font-semibold text-ember-soft"
+                >
+                  <span aria-hidden>{item.icon}</span>
+                  {lang === 'be' ? item.nameBe : item.name}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
 
         {newFacts.length > 0 && (
           <div className="mt-3 rounded-2xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
@@ -221,7 +306,7 @@ export function GameOver({
               {t('goRecord')}
             </div>
             <div className="mt-0.5 text-xs font-bold tabular-nums text-slate-300">
-              {formatTime(records.bestTimeSec)}
+              {formatTime(endless ? records.bestEndlessSec : records.bestTimeSec)}
             </div>
           </div>
           <div>

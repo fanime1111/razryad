@@ -1,4 +1,3 @@
-// Язык интерфейса: RU/BE, выбор сохраняется в localStorage.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -35,7 +34,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.lang = lang
-    document.title = lang === 'be' ? 'РАЗРАД — Энергамарафон' : 'РАЗРЯД — Энергомарафон'
+    document.title = lang === 'be' ? 'РАЗРАД' : 'РАЗРЯД'
   }, [lang])
 
   const setLang = useCallback((next: Lang) => {

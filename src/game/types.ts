@@ -1,4 +1,3 @@
-// Общие типы игры. Пулы и состояние живут в движке, здесь только контракты.
 
 export type EnemyBehavior =
   | 'swarm'
@@ -8,16 +7,13 @@ export type EnemyBehavior =
   | 'armored'
   | 'boss'
 
-/** Ранг врага: обычный, мини-босс или полноценный босс. */
 export type EnemyTier = 'normal' | 'miniboss' | 'boss'
 
-/** Рисунок атаки мини-босса. */
 export type BossAttack = 'ring' | 'charge' | 'summon' | 'spiral'
 
 export interface EnemyDef {
   id: string
   name: string
-  /** Белорусское название для интерфейса. */
   nameBe?: string
   icon: string
   color: string
@@ -67,10 +63,8 @@ export interface FactEntry {
   title: string
   titleBe?: string
   icon: string
-  /** 2–4 предложения для Энергодекса. */
   text: string
   textBe?: string
-  /** Практический совет, одна строка. */
   tip?: string
   tipBe?: string
 }
@@ -79,7 +73,6 @@ export interface WaveDef {
   startSec: number
   endSec: number
   types: string[]
-  /** Врагов в секунду. */
   spawnRate: number
   eliteChance: number
 }
@@ -92,8 +85,7 @@ export type GameStatus =
   | 'dilemma'
   | 'over'
 
-/** Классический матч или песочница со спавном. */
-export type GameMode = 'classic' | 'sandbox'
+export type GameMode = 'classic' | 'sandbox' | 'endless'
 
 export interface UpgradeOffer {
   def: UpgradeDef
@@ -109,6 +101,9 @@ export interface RunStats {
   energySavedKwh: number
   chests: number
   newFactIds: string[]
+  synergyIds: string[]
+  bestCombo: number
+  damageTaken: number
 }
 
 export interface Records {
@@ -117,6 +112,7 @@ export interface Records {
   bestSavedKwh: number
   bestLevel: number
   victories: number
+  bestEndlessSec: number
 }
 
 export interface BossHud {
@@ -133,7 +129,6 @@ export interface Buffs {
   dashCooldown: number
 }
 
-/** Итог ответа на дилемму: React показывает пояснение, потом просит движок продолжить. */
 export interface DilemmaResult {
   correct: boolean
   timedOut: boolean
@@ -141,7 +136,6 @@ export interface DilemmaResult {
   rewardText: string
 }
 
-/** События, которые движок отдаёт в React. */
 export interface GameEventMap {
   hp: { hp: number; maxHp: number }
   xp: { xp: number; xpToNext: number; level: number }
@@ -155,7 +149,6 @@ export interface GameEventMap {
   buff: { buffs: Buffs }
   upgrades: { levels: Record<string, number> }
   fact: { factId: string }
-  /** Короткое сообщение из панели песочницы. */
   sandboxToast: { text: string }
   gameOver: { stats: RunStats }
   victory: { stats: RunStats }

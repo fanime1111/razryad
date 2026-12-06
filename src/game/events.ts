@@ -1,11 +1,9 @@
-// Мини-EventEmitter без зависимостей: движок -> React.
 
 type Handler = (payload: unknown) => void
 
 export class EventEmitter<Events extends object> {
   private readonly listeners = new Map<keyof Events, Set<Handler>>()
 
-  /** Подписка возвращает функцию отписки. */
   on<K extends keyof Events>(
     event: K,
     callback: (payload: Events[K]) => void,
@@ -15,7 +13,6 @@ export class EventEmitter<Events extends object> {
       handlers = new Set<Handler>()
       this.listeners.set(event, handlers)
     }
-    // Стираем тип на границе хранения; корректность держит сигнатура on/emit.
     handlers.add(callback as unknown as Handler)
     return () => this.off(event, callback)
   }
@@ -36,7 +33,6 @@ export class EventEmitter<Events extends object> {
     for (const handler of handlers) handler(payload)
   }
 
-  /** Полная очистка при destroy(). */
   clear(): void {
     this.listeners.clear()
   }

@@ -1,4 +1,3 @@
-// Энерго-дилеммы. correct: true — верный вариант. Порядок на экране перемешивается движком.
 
 import type { Dilemma } from '../game/types'
 

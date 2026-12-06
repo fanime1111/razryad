@@ -34,13 +34,10 @@ export interface Enemy {
   chargeTime: number
   chargeDirX: number
   chargeDirY: number
-  /** Анимация замаха перед атакой. */
   windup: number
   windupMax: number
   windupKind: WindupKind
-  /** Вспышка сразу после выстрела/призыва. */
   attackFlash: number
-  /** Оставшееся время жизни: у обычных мобов безлимитно (−1). */
   lifetime: number
 }
 
@@ -82,6 +79,7 @@ interface Beam {
 export interface EnemyCallbacks {
   onKill: (enemy: Enemy) => void
   onPlayerDamage: (amount: number) => void
+  onDamage?: (amount: number) => void
   onEncounter: (def: EnemyDef) => void
   onBossSpawned: (boss: Enemy) => void
   onBossHp: (boss: Enemy) => void
@@ -89,7 +87,6 @@ export interface EnemyCallbacks {
 }
 
 export interface EnemyOptions {
-  /** Расписание волн выбранной локации. */
   waves: WaveDef[]
   hpMult: number
   speedMult: number
@@ -116,6 +113,9 @@ export class EnemyManager {
   private readonly bosses: Enemy[] = []
   private bossSpawned = false
   private spawnAccumulator = 0
+  private waveIndex = -1
+  private cycleHp = 1
+  private cycleSpeed = 1
 
   constructor(effects: Effects, callbacks: EnemyCallbacks, options: EnemyOptions) {
     this.effects = effects
@@ -145,13 +145,15 @@ export class EnemyManager {
     this.bosses.length = 0
     this.bossSpawned = false
     this.spawnAccumulator = 0
+    this.waveIndex = -1
+    this.cycleHp = 1
+    this.cycleSpeed = 1
   }
 
   get list(): Enemy[] {
     return this.enemies
   }
 
-  /** Боссы, которых сейчас видно: полноценный босс важнее мини-босса. */
   get currentBoss(): Enemy | null {
     let mini: Enemy | null = null
     for (const boss of this.bosses) {
@@ -174,8 +176,10 @@ export class EnemyManager {
       enemy.shieldHp -= absorbed
       dealt = amount - absorbed
     }
+    const real = Math.min(dealt, Math.max(0, enemy.hp))
     enemy.hp -= dealt
     enemy.hitFlash = 0.12
+    if (real > 0) this.callbacks.onDamage?.(real)
     if (enemy.hp <= 0) this.kill(enemy)
     return dealt
   }
@@ -217,7 +221,6 @@ export class EnemyManager {
     }
   }
 
-  /** Песочница: заспавнить врага рядом с игроком. */
   spawnNear(typeId: string, player: Player, elite = false): Enemy | null {
     const def = ENEMY_BY_ID[typeId]
     if (!def || def.behavior === 'boss') return null
@@ -226,7 +229,6 @@ export class EnemyManager {
     return this.spawnAt(def, player.x + Math.cos(angle) * distance, player.y + Math.sin(angle) * distance, elite)
   }
 
-  /** Песочница и расписание: заспавнить мини-босса или босса. */
   spawnBoss(defId: string, player: Player, finalBoss = false): Enemy | null {
     const def = ENEMY_BY_ID[defId]
     if (!def || def.behavior !== 'boss') return null
@@ -242,10 +244,10 @@ export class EnemyManager {
     boss.def = def
     boss.x = player.x + Math.cos(angle) * distance
     boss.y = player.y + Math.sin(angle) * distance - (isFull ? 80 : 0)
-    boss.hp = def.hp * this.hpMult
+    boss.hp = def.hp * this.hpMult * this.cycleHp
     boss.maxHp = boss.hp
     boss.radius = def.radius
-    boss.speed = def.speed * this.speedMult
+    boss.speed = def.speed * this.speedMult * this.cycleSpeed
     boss.elite = false
     boss.finalBoss = finalBoss
     boss.shieldHp = 0
@@ -275,7 +277,6 @@ export class EnemyManager {
     return boss
   }
 
-  /** Песочница: убрать всех, кроме боссов (или вообще всех). */
   clear(includeBosses = false): void {
     for (const enemy of this.enemies) {
       if (!enemy.active) continue
@@ -305,11 +306,14 @@ export class EnemyManager {
       if (enemy.lifetime >= 0) {
         enemy.lifetime -= dt
         if (enemy.lifetime <= 0) {
-          // Моб испаряется: вспышка на месте и в пул.
           this.effects.emitBurst(enemy.x, enemy.y, enemy.def.color, 8)
           enemy.active = false
           continue
         }
+      }
+      if (Math.hypot(enemy.x - player.x, enemy.y - player.y) > CONFIG.world.despawnRadius) {
+        enemy.active = false
+        continue
       }
       this.updateEnemy(dt, enemy, player, time)
     }
@@ -400,15 +404,34 @@ export class EnemyManager {
       this.bossSpawned = true
     }
 
-    const wave =
-      this.waves.find((item) => elapsed < item.endSec) ?? this.waves[this.waves.length - 1]
-    this.spawnAccumulator += dt * wave.spawnRate * this.spawnMult
+    const endless = this.mode === 'endless'
+    const cycle = endless ? Math.floor(elapsed / CONFIG.endless.waveCycleSec) : 0
+    this.cycleHp = 1 + cycle * CONFIG.endless.hpGrowth
+    this.cycleSpeed = 1 + cycle * CONFIG.endless.speedGrowth
+    const waveTime = endless ? elapsed % CONFIG.endless.waveCycleSec : elapsed
+
+    const waveIndex = this.waves.findIndex((item) => waveTime < item.endSec)
+    const index = waveIndex < 0 ? this.waves.length - 1 : waveIndex
+    if (index !== this.waveIndex) {
+      this.waveIndex = index
+      this.cullDistant(player, CONFIG.world.waveCullRadius)
+    }
+    const wave = this.waves[index]
+    const rate = wave.spawnRate * (1 + cycle * CONFIG.endless.spawnGrowth)
+    this.spawnAccumulator += dt * rate * this.spawnMult
     let budget = 12
     while (this.spawnAccumulator >= 1 && budget > 0) {
       this.spawnAccumulator -= 1
       budget -= 1
       const typeId = wave.types[Math.floor(Math.random() * wave.types.length)]
       this.spawnEnemy(typeId, player, wave.eliteChance)
+    }
+  }
+
+  private cullDistant(player: Player, radius: number): void {
+    for (const enemy of this.enemies) {
+      if (!enemy.active || enemy.def.behavior === 'boss') continue
+      if (Math.hypot(enemy.x - player.x, enemy.y - player.y) > radius) enemy.active = false
     }
   }
 
@@ -436,11 +459,11 @@ export class EnemyManager {
     enemy.y = y
     enemy.elite = elite
     enemy.finalBoss = false
-    enemy.hp = def.hp * (elite ? CONFIG.world.eliteHpMult : 1) * this.hpMult
+    enemy.hp = def.hp * (elite ? CONFIG.world.eliteHpMult : 1) * this.hpMult * this.cycleHp
     enemy.maxHp = enemy.hp
     enemy.radius = def.radius * (elite ? 1.18 : 1)
-    enemy.speed = def.speed * (elite ? 1.05 : 1) * this.speedMult
-    enemy.shieldHp = def.behavior === 'armored' ? def.hp * 0.4 * this.hpMult : 0
+    enemy.speed = def.speed * (elite ? 1.05 : 1) * this.speedMult * this.cycleSpeed
+    enemy.shieldHp = def.behavior === 'armored' ? def.hp * 0.4 * this.hpMult * this.cycleHp : 0
     enemy.slowTimer = 0
     enemy.slowFactor = 1
     enemy.shotTimer = 1 + Math.random() * 1.5
@@ -465,7 +488,6 @@ export class EnemyManager {
     return enemy
   }
 
-  /** Призванный боссом моб: живёт ограниченное время и сам испаряется. */
   private spawnSummonedEnemy(typeId: string, player: Player): void {
     const spawned = this.spawnEnemy(typeId, player, 0)
     if (spawned) {
@@ -545,7 +567,6 @@ export class EnemyManager {
       this.callbacks.onPlayerDamage(boss.def.damage * (boss.enraged ? 1.5 : 1))
     }
 
-    // Замах: босс замирает, копит атаку и только потом бьёт.
     if (busy) {
       boss.windup -= dt
       if (boss.windup <= 0) this.executeBossWindup(boss, player, dx, dy)
@@ -648,7 +669,6 @@ export class EnemyManager {
     const attack = boss.def.attack ?? 'ring'
     const speed = boss.speed * (boss.enraged ? 1.2 : 1)
 
-    // Мини-боссы держат свой ритм атаки, поэтому замах не блокирует их остальные действия.
     if (boss.windup > 0) {
       boss.windup -= dt
       if (attack === 'charge') {
@@ -658,12 +678,10 @@ export class EnemyManager {
       if (boss.windup <= 0) this.executeMiniWindup(boss, player, attack)
     }
 
-    // Контактный урон.
     if (distance < boss.radius + player.radius + 2) {
       this.callbacks.onPlayerDamage(boss.def.damage)
     }
 
-    // Рывок уже начался — летим сквозь игрока.
     if (attack === 'charge' && boss.chargeTime > 0) {
       boss.chargeTime -= dt
       boss.x += boss.chargeDirX * speed * 5.2 * dt
@@ -691,7 +709,6 @@ export class EnemyManager {
       return
     }
 
-    // Остальные мини-боссы держат дистанцию и стреляют.
     if (distance > 230) {
       boss.x += nx * speed * dt
       boss.y += ny * speed * dt
@@ -881,7 +898,6 @@ export class EnemyManager {
     const flashLevel = Math.min(1, enemy.attackFlash / 0.3)
     drawShadow(ctx, enemy.x, enemy.y + r * 0.92, r * 1.9)
 
-    // Телеграф атаки: пульсирующие кольца под боссом, пока он копит удар.
     if (enemy.windup > 0) {
       ctx.save()
       ctx.translate(enemy.x, enemy.y)
@@ -911,7 +927,6 @@ export class EnemyManager {
       }
 
       if (enemy.windupKind === 'charge') {
-        // Направление рывка.
         ctx.globalAlpha = 0.2 + windupProgress * 0.5
         ctx.beginPath()
         ctx.moveTo(0, 0)
@@ -923,19 +938,16 @@ export class EnemyManager {
 
     ctx.save()
 
-    // Дыхание и позы: боссы не стоят столбом.
     const isBoss = enemy.def.tier === 'miniboss' || enemy.def.tier === 'boss'
     const breathe = isBoss ? Math.sin(time * 2.6 + enemy.seed) : 0
     let scaleX = 1 + breathe * 0.025
     let scaleY = 1 - breathe * 0.025
     if (enemy.windup > 0) {
-      // Присед и раздувание перед ударом.
       const crouch = Math.sin(windupProgress * Math.PI)
       scaleX += crouch * 0.16
       scaleY -= crouch * 0.12
     }
     if (flashLevel > 0) {
-      // Выпад: тело вытягивается и подпрыгивает.
       scaleX -= flashLevel * 0.12
       scaleY += flashLevel * 0.2
     }
@@ -946,7 +958,6 @@ export class EnemyManager {
     ctx.translate(enemy.x + tremble, enemy.y - lunge + breathe * r * 0.03)
     ctx.scale(scaleX, scaleY)
 
-    // Пиксельный спрайт: вспыхивает белым при попадании, элита светится золотом.
     ctx.shadowColor = flashLevel > 0
       ? enemy.def.color
       : enemy.elite
@@ -959,7 +970,6 @@ export class EnemyManager {
     })
     ctx.shadowBlur = 0
 
-    // Заряд у рта: разгорается на замахе.
     if (enemy.windup > 0) {
       const orbR = r * (0.16 + windupProgress * 0.3)
       ctx.globalAlpha = 0.5 + windupProgress * 0.5
@@ -973,7 +983,6 @@ export class EnemyManager {
       ctx.globalAlpha = 1
     }
 
-    // Ударная волна после атаки.
     if (flashLevel > 0) {
       ctx.strokeStyle = enemy.def.color
       ctx.globalAlpha = flashLevel * 0.8
@@ -1004,7 +1013,6 @@ export class EnemyManager {
   }
 }
 
-/** Расстояние от точки до отрезка — для лучей босса. */
 function distanceToSegment(
   px: number, py: number,
   x1: number, y1: number,

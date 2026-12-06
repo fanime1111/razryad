@@ -4,7 +4,6 @@ import type { Lang } from '../i18n/ui'
 
 const LANGS: Lang[] = ['ru', 'be']
 
-/** Компактный переключатель RU/BE. */
 export function LanguageSwitch({ className = '' }: { className?: string }) {
   const { lang, setLang, t } = useI18n()
 

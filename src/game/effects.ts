@@ -38,7 +38,6 @@ interface FloatText {
 const FONT_NORMAL = '700 12px "Inter", "Segoe UI", system-ui, sans-serif'
 const FONT_CRIT = '800 15px "Inter", "Segoe UI", system-ui, sans-serif'
 
-/** Пул частиц, волн и чисел: объекты создаются один раз. */
 export class Effects {
   private readonly trail: Particle[]
   private readonly bursts: Particle[]

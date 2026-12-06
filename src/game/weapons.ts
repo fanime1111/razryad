@@ -1,4 +1,5 @@
 import { CONFIG } from './config'
+import { synergyActive } from '../data/synergies'
 import type { Effects } from './effects'
 import type { Enemy, EnemyManager } from './enemies'
 import type { Player } from './player'
@@ -19,7 +20,6 @@ interface Bolt {
   points: BoltPoint[]
 }
 
-/** Автоатака, цепная молния, орбитальные сферы и периодические эффекты. */
 export class WeaponSystem {
   private fireTimer = 0
   private critTimer = 0
@@ -29,6 +29,12 @@ export class WeaponSystem {
   private capacitorTick = 0
   private attackBuffTimer = 0
   private attackDebuffTimer = 0
+  private readonly synergies = {
+    overload: false,
+    cryo: false,
+    superconduct: false,
+    focus: false,
+  }
   private readonly bolts: Bolt[]
   private readonly effects: Effects
 
@@ -58,7 +64,6 @@ export class WeaponSystem {
     this.attackBuffTimer = Math.max(this.attackBuffTimer, duration)
   }
 
-  /** Штраф дилеммы: атака временно медленнее. */
   triggerAttackDebuff(duration: number): void {
     this.attackDebuffTimer = Math.max(this.attackDebuffTimer, duration)
   }
@@ -73,6 +78,10 @@ export class WeaponSystem {
     this.attackBuffTimer = Math.max(0, this.attackBuffTimer - dt)
     this.attackDebuffTimer = Math.max(0, this.attackDebuffTimer - dt)
     this.critTimer = Math.max(0, this.critTimer - dt)
+    this.synergies.overload = synergyActive(levels, 'overload')
+    this.synergies.cryo = synergyActive(levels, 'cryo')
+    this.synergies.superconduct = synergyActive(levels, 'superconduct')
+    this.synergies.focus = synergyActive(levels, 'focus')
     for (const bolt of this.bolts) {
       if (!bolt.active) continue
       bolt.life -= dt
@@ -107,7 +116,6 @@ export class WeaponSystem {
       }
     }
 
-    // Орбитальные сферы.
     const levels = this.capacitorLevels
     if (levels > 0) {
       for (let i = 0; i < levels; i += 1) {
@@ -135,7 +143,7 @@ export class WeaponSystem {
     const first = this.findNearest(enemies, player.x, player.y, CONFIG.weapon.range)
     if (!first) return false
 
-    const chainLevel = levels.chain_lightning ?? 0
+    const chainLevel = (levels.chain_lightning ?? 0) + (this.synergies.overload ? 1 : 0)
     const sensorLevel = levels.motion_sensor ?? 0
     const hit: Enemy[] = [first]
     let last = first
@@ -153,12 +161,17 @@ export class WeaponSystem {
     }
 
     const distanceToFirst = Math.hypot(first.x - player.x, first.y - player.y)
+    const critRange = 74 + (this.synergies.focus ? 60 : 0)
     const crit = sensorLevel > 0 &&
-      distanceToFirst < 74 &&
+      distanceToFirst < critRange &&
       this.critTimer <= 0
-    if (crit) this.critTimer = Math.max(0.8, CONFIG.weapon.critCooldown - sensorLevel * 0.18)
+    if (crit) {
+      const cooldown = CONFIG.weapon.critCooldown * (this.synergies.focus ? 0.65 : 1)
+      this.critTimer = Math.max(0.8, cooldown - sensorLevel * 0.18)
+    }
 
-    const base = CONFIG.weapon.baseDamage + playerLevel * CONFIG.weapon.damagePerLevel
+    const base = (CONFIG.weapon.baseDamage + playerLevel * CONFIG.weapon.damagePerLevel) *
+      (this.synergies.overload ? 1.25 : 1)
     const bolt = this.bolts.find((item) => !item.active) ?? this.bolts[0]
     bolt.active = true
     bolt.life = CONFIG.weapon.boltLife
@@ -226,8 +239,10 @@ export class WeaponSystem {
     this.stripTimer -= dt
     if (this.stripTimer > 0) return
     this.stripTimer = Math.max(2.5, CONFIG.weapon.smartStripInterval - level * 0.5)
-    const radius = CONFIG.weapon.smartStripRadius + level * CONFIG.weapon.smartStripRadiusPerLevel
-    const hp = CONFIG.weapon.smartStripHp + level * CONFIG.weapon.smartStripHpPerLevel
+    const radius = (CONFIG.weapon.smartStripRadius + level * CONFIG.weapon.smartStripRadiusPerLevel) *
+      (this.synergies.cryo ? 1.25 : 1)
+    const hp = (CONFIG.weapon.smartStripHp + level * CONFIG.weapon.smartStripHpPerLevel) *
+      (this.synergies.cryo ? 1.2 : 1)
     if (enemies.purgeWeak(player.x, player.y, radius, hp) > 0) {
       this.effects.emitRing(player.x, player.y, radius, '#f2b84b', 0.45, 3)
       sound.zap()
@@ -245,14 +260,15 @@ export class WeaponSystem {
     this.ecoTimer -= dt
     if (this.ecoTimer > 0) return
     this.ecoTimer = CONFIG.weapon.ecoInterval
-    const radius = CONFIG.weapon.ecoRadius + (level - 1) * CONFIG.weapon.ecoRadiusPerLevel
+    const radius = (CONFIG.weapon.ecoRadius + (level - 1) * CONFIG.weapon.ecoRadiusPerLevel) *
+      (this.synergies.cryo ? 1.25 : 1)
     enemies.slowAndPush(
       player.x,
       player.y,
       radius,
-      CONFIG.weapon.ecoSlowFactor,
-      CONFIG.weapon.ecoSlowSec,
-      CONFIG.weapon.ecoDamage + level * 2,
+      this.synergies.cryo ? 0.35 : CONFIG.weapon.ecoSlowFactor,
+      this.synergies.cryo ? 3.6 : CONFIG.weapon.ecoSlowSec,
+      (CONFIG.weapon.ecoDamage + level * 2) * (this.synergies.cryo ? 1.5 : 1),
     )
     this.effects.emitRing(player.x, player.y, radius, '#5eead4', 0.7, 4)
   }
@@ -269,12 +285,14 @@ export class WeaponSystem {
     this.capacitorY = player.y
     if (level <= 0) return
 
-    this.capacitorAngle += dt * CONFIG.weapon.capacitorSpeed
+    this.capacitorAngle += dt * CONFIG.weapon.capacitorSpeed *
+      (this.synergies.superconduct ? 1.8 : 1)
     this.capacitorTick -= dt
     if (this.capacitorTick > 0) return
     this.capacitorTick = CONFIG.weapon.capacitorTick
 
-    const damage = CONFIG.weapon.capacitorDamage + level * 2
+    const damage = (CONFIG.weapon.capacitorDamage + level * 2) *
+      (this.synergies.focus ? 1.5 : 1)
     for (let i = 0; i < level; i += 1) {
       const angle = this.capacitorAngle + (i / level) * Math.PI * 2
       const x = player.x + Math.cos(angle) * CONFIG.weapon.capacitorRadius

@@ -6,15 +6,13 @@ import type { GameMode } from '../game/types'
 import type { Lang } from '../i18n/ui'
 
 interface GameCanvasProps {
-  /** Отдаём готовый движок наверх: React подписывается на события сам. */
   onReady?: (game: Game | null) => void
   className?: string
-  /** Язык контента на момент старта матча. */
   lang?: Lang
-  /** Выбранная локация и сложность на момент старта матча. */
   location?: LocationId
   difficulty?: DifficultyId
   mode?: GameMode
+  skin?: string
 }
 
 export function GameCanvas({
@@ -24,6 +22,7 @@ export function GameCanvas({
   location = 'apartment',
   difficulty = 'normal',
   mode = 'classic',
+  skin = 'classic',
 }: GameCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const onReadyRef = useRef(onReady)
@@ -36,6 +35,8 @@ export function GameCanvas({
   difficultyRef.current = difficulty
   const modeRef = useRef(mode)
   modeRef.current = mode
+  const skinRef = useRef(skin)
+  skinRef.current = skin
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -46,8 +47,8 @@ export function GameCanvas({
       location: locationRef.current,
       difficulty: difficultyRef.current,
       mode: modeRef.current,
+      skin: skinRef.current,
     })
-    // В dev-режиме движок доступен из консоли для ручной проверки механик.
     if (import.meta.env.DEV) {
       ;(window as unknown as { __game?: Game }).__game = game
     }
@@ -55,7 +56,6 @@ export function GameCanvas({
     game.start()
 
     return () => {
-      // Сначала отписываем React, потом гасим цикл и наблюдатель размеров.
       onReadyRef.current?.(null)
       game.destroy()
       if (import.meta.env.DEV) {

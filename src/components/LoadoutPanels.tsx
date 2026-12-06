@@ -103,7 +103,6 @@ function SidePanel({ side, title, ids, accent, levels }: SidePanelProps) {
   )
 }
 
-/** Боковые «инвентари» матча: слева предметы, справа усиления. */
 export function LoadoutPanels({ levels }: LoadoutPanelsProps) {
   const { t } = useI18n()
   return (

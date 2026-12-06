@@ -1,4 +1,3 @@
-// Синтезированные звуки на Web Audio: без mp3 и внешних файлов.
 
 type OscType = OscillatorType
 
@@ -7,7 +6,6 @@ class SoundEngine {
   private master: GainNode | null = null
   private muted = false
 
-  /** Вызывать из пользовательского жеста: браузер требует разблокировки звука. */
   unlock(): void {
     this.ensureContext()
   }

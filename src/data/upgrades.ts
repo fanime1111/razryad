@@ -1,4 +1,3 @@
-// Контент апгрейдов. Только данные, без логики.
 
 import type { UpgradeDef } from '../game/types'
 

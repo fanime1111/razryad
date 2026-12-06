@@ -11,6 +11,7 @@ import {
   Zap,
 } from 'lucide-react'
 import type { BossHud, Buffs, GameMode } from '../game/types'
+import type { SynergyDef } from '../data/synergies'
 import { useI18n } from '../i18n'
 
 interface HUDProps {
@@ -22,6 +23,7 @@ interface HUDProps {
   level: number
   boss: BossHud | null
   buffs: Buffs
+  synergies: SynergyDef[]
   location: string
   difficulty: string
   mode: GameMode
@@ -45,13 +47,14 @@ export function HUD({
   level,
   boss,
   buffs,
+  synergies,
   location,
   difficulty,
   mode,
   muted,
   onToggleMute,
 }: HUDProps) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const hpPercent = Math.max(0, Math.min(100, (hp / maxHp) * 100))
   const xpPercent = Math.max(0, Math.min(100, (xp / Math.max(1, xpToNext)) * 100))
   const bossPercent = boss ? Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100)) : 0
@@ -99,6 +102,21 @@ export function HUD({
             )}
           </div>
 
+          {synergies.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {synergies.map((def) => (
+                <span
+                  key={def.id}
+                  title={lang === 'be' ? def.descriptionBe : def.description}
+                  className="inline-flex max-w-full items-center gap-1 rounded-full border border-violet-400/30 bg-violet-400/10 px-2 py-1 text-[9px] font-semibold text-violet-200 backdrop-blur-md"
+                >
+                  <span aria-hidden>{def.icon}</span>
+                  <span className="max-w-24 truncate">{lang === 'be' ? def.nameBe : def.name}</span>
+                </span>
+              ))}
+            </div>
+          )}
+
           <div className="mt-1.5 flex max-w-full items-center gap-1.5 overflow-hidden rounded-full border border-white/[0.07] bg-[#0b1119]/70 px-2 py-1 text-[9px] font-medium text-slate-400 backdrop-blur-md">
             <MapPin className="h-2.5 w-2.5 shrink-0 text-mint" aria-hidden />
             <span className="truncate">{location}</span>
@@ -111,6 +129,12 @@ export function HUD({
                 <span className="shrink-0 text-violet-300">{t('hudSandbox')}</span>
               </>
             )}
+            {mode === 'endless' && (
+              <>
+                <span className="text-slate-700">·</span>
+                <span className="shrink-0 text-rose-300">{t('hudEndless')}</span>
+              </>
+            )}
           </div>
         </div>
 
@@ -118,8 +142,14 @@ export function HUD({
           <div className="rounded-2xl border border-white/[0.08] bg-[#0b1119]/85 px-3.5 py-2 text-center shadow-[0_16px_40px_-20px_rgba(0,0,0,0.9)] backdrop-blur-md sm:px-5">
             <div className="flex items-center justify-center gap-1 whitespace-nowrap text-[8px] font-semibold uppercase tracking-[0.18em] text-slate-500 sm:text-[9px]">
               <Clock3 className="h-2.5 w-2.5 text-ember" aria-hidden />
-              <span className="hidden sm:inline">{t('hudDawn')}</span>
-              <span className="sm:hidden">{t('hudDawnShort')}</span>
+              {mode === 'endless' ? (
+                <span>{t('hudEndlessTime')}</span>
+              ) : (
+                <>
+                  <span className="hidden sm:inline">{t('hudDawn')}</span>
+                  <span className="sm:hidden">{t('hudDawnShort')}</span>
+                </>
+              )}
             </div>
             <div className="mt-0.5 text-lg font-bold leading-none tabular-nums text-slate-100 sm:text-xl">
               {formatTime(timeLeftSec)}

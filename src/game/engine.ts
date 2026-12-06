@@ -1,5 +1,7 @@
 import { DILEMMAS } from '../data/dilemmas'
 import { localizeDilemma } from '../data/localize'
+import { SKIN_BY_ID } from '../data/skins'
+import { activeSynergies, synergyActive } from '../data/synergies'
 import type { SandboxItemId } from '../data/sandbox'
 import { UPGRADES } from '../data/upgrades'
 import type { Lang } from '../i18n/ui'
@@ -34,7 +36,6 @@ import type { UpgradeLevels } from './weapons'
 const MAX_DPR = 2
 const UPGRADE_CHOICES = 3
 const DASH_HEAL_LIMIT = 6
-// Максимальное отдаление ограничено: карта не должна раскрываться целиком.
 const ZOOM_MIN = 0.8
 const ZOOM_MAX = 1.4
 
@@ -43,14 +44,11 @@ export interface GameOptions {
   location?: LocationId
   difficulty?: DifficultyId
   mode?: GameMode
+  skin?: string
 }
 
 export type { SandboxItemId }
 
-/**
- * Игровой цикл и состояние матча. React сюда не заглядывает:
- * наружу — только события и команды.
- */
 export class Game {
   private readonly events = new EventEmitter<GameEventMap>()
 
@@ -89,6 +87,10 @@ export class Game {
   private correctAnswers = 0
   private wrongAnswers = 0
   private chests = 0
+  private damageTaken = 0
+  private bestCombo = 0
+  private comboValue = 0
+  private comboTimer = 0
 
   private currentOffer: UpgradeOffer[] | null = null
   private currentDilemma: Dilemma | null = null
@@ -105,11 +107,11 @@ export class Game {
   private godMode = false
   private sandboxMiniIndex = 0
   private sandboxFullIndex = 0
+  private endlessBossIndex = 0
 
   private viewWidth = 0
   private viewHeight = 0
   private vignette: CanvasGradient | null = null
-  /** Внутриигровой зум (Ctrl + колесо), ограничен, чтобы не открывать всю карту. */
   private zoom = 1
   private readonly onWheel = (event: WheelEvent): void => {
     if (!event.ctrlKey && !event.metaKey) return
@@ -133,11 +135,13 @@ export class Game {
     this.backdrop.init(ctx)
     this.input = new InputController()
     this.player = new Player()
+    this.player.skin = SKIN_BY_ID[options.skin ?? 'classic'] ?? SKIN_BY_ID.classic
     this.effects = new Effects()
 
     this.enemies = new EnemyManager(this.effects, {
       onKill: (enemy) => this.handleKill(enemy),
       onPlayerDamage: (amount) => this.handlePlayerDamage(amount),
+      onDamage: (amount) => this.registerDamage(amount),
       onEncounter: (def) => this.unlockFact(def.factId),
       onBossSpawned: (boss) => this.handleBossSpawned(boss),
       onBossHp: (boss) => this.handleBossHp(boss),
@@ -159,8 +163,6 @@ export class Game {
     this.resize()
     this.resizeObserver = new ResizeObserver(() => this.resize())
     this.resizeObserver.observe(canvas)
-    // Перехватываем Ctrl/⌘ + колесо, чтобы браузер не зумил страницу
-    // и не «раскрывал» карту за пределами ограниченного обзора.
     window.addEventListener('wheel', this.onWheel, { passive: false })
   }
 
@@ -168,7 +170,6 @@ export class Game {
     return this.status
   }
 
-  /** Подписка React на события матча. */
   on<K extends keyof GameEventMap>(
     event: K,
     callback: (payload: GameEventMap[K]) => void,
@@ -199,7 +200,6 @@ export class Game {
     this.continueRun()
   }
 
-  /** Виртуальный джойстик. */
   setVirtualAxis(x: number, y: number): void {
     this.input.setVirtualAxis(x, y)
   }
@@ -208,7 +208,6 @@ export class Game {
     this.input.requestDash()
   }
 
-  /** Этап 5: применить выбранный апгрейд. */
   chooseUpgrade(id: string): void {
     if (this.status !== 'upgrade' || !this.currentOffer) return
     const offer = this.currentOffer.find((item) => item.def.id === id)
@@ -229,7 +228,6 @@ export class Game {
     }
   }
 
-  /** Этап 7: обработать ответ на энерго-дилемму. */
   answerDilemma(index: number): void {
     if (this.status !== 'dilemma' || !this.currentDilemma) return
 
@@ -239,7 +237,6 @@ export class Game {
     const correct = chosen?.correct === true
     let rewardText: string
 
-    // Запись в Энергодекс открывается в любом случае: пояснение игрок всё равно прочитает.
     this.unlockFact(dilemma.factId)
     if (correct) {
       this.correctAnswers += 1
@@ -263,7 +260,6 @@ export class Game {
     })
   }
 
-  /** Песочница: заспавнить обычного врага рядом с игроком. */
   sandboxSpawnEnemy(typeId: string, elite = false): boolean {
     if (this.status !== 'running' && this.status !== 'paused') return false
     const enemy = this.enemies.spawnNear(typeId, this.player, elite)
@@ -275,7 +271,6 @@ export class Game {
     return true
   }
 
-  /** Песочница: заспавнить мини-босса или полноценного босса. */
   sandboxSpawnBoss(defId: string): boolean {
     if (this.status !== 'running' && this.status !== 'paused') return false
     const boss = this.enemies.spawnBoss(defId, this.player, false)
@@ -286,7 +281,6 @@ export class Game {
     return true
   }
 
-  /** Песочница: выдать предмет или усиление. */
   sandboxGiveItem(itemId: SandboxItemId): void {
     if (this.status !== 'running' && this.status !== 'paused') return
     const be = this.lang === 'be'
@@ -345,12 +339,10 @@ export class Game {
     sound.correct()
   }
 
-  /** Песочница: случайное улучшение без ожидания уровня. */
   sandboxGrantUpgrade(): void {
     this.grantRandomUpgrade()
   }
 
-  /** Песочница: смести поле от врагов. */
   sandboxClear(includeBosses = false): void {
     if (this.status !== 'running' && this.status !== 'paused') return
     this.enemies.clear(includeBosses)
@@ -428,6 +420,10 @@ export class Game {
     this.correctAnswers = 0
     this.wrongAnswers = 0
     this.chests = 0
+    this.damageTaken = 0
+    this.bestCombo = 0
+    this.comboValue = 0
+    this.comboTimer = 0
     this.currentOffer = null
     this.currentDilemma = null
     this.nightTimer = CONFIG.upgrades.nightCycleSec
@@ -441,6 +437,7 @@ export class Game {
     this.godMode = false
     this.sandboxMiniIndex = 0
     this.sandboxFullIndex = 0
+    this.endlessBossIndex = 0
     this.zoom = 1
     this.dashHealSet.clear()
     this.usedDilemmas.clear()
@@ -462,7 +459,7 @@ export class Game {
     this.emitUpgrades()
     this.events.emit('time', {
       elapsed: 0,
-      remaining: CONFIG.game.durationSec,
+      remaining: this.mode === 'endless' ? 0 : CONFIG.game.durationSec,
     })
     this.events.emit('boss', { boss: null })
   }
@@ -472,7 +469,6 @@ export class Game {
     this.lastTime = performance.now()
     this.accumulator = 0
     this.emitBuffs()
-    // Уровни могли накопичиться, пока песочница была на паузе.
     if (this.pendingLevelUps > 0) this.offerUpgrade()
   }
 
@@ -508,10 +504,15 @@ export class Game {
     this.updateRecuperation()
     this.enemies.update(dt, this.player, this.elapsed)
     if (this.mode === 'sandbox') this.updateSandboxSchedule()
+    if (this.mode === 'endless') this.updateEndlessSchedule()
     this.weapons.update(dt, this.player, this.levels, this.level, this.enemies)
     this.pickups.update(dt, this.player, this.levels, this.level)
 
-    // Мягкая камера с небольшим заглядыванием вперёд.
+    if (this.comboTimer > 0) {
+      this.comboTimer = Math.max(0, this.comboTimer - dt)
+      if (this.comboTimer <= 0) this.comboValue = 0
+    }
+
     const targetX = this.player.x + this.player.vx * CONFIG.camera.lookAhead
     const targetY = this.player.y + this.player.vy * CONFIG.camera.lookAhead
     const follow = 1 - Math.exp(-CONFIG.camera.follow * dt)
@@ -533,7 +534,8 @@ export class Game {
         this.nightTimer = CONFIG.upgrades.nightCycleSec
         this.nightLeft +=
           CONFIG.upgrades.nightDurationSec +
-          nightLevel * CONFIG.upgrades.nightDurationPerLevel
+          nightLevel * CONFIG.upgrades.nightDurationPerLevel +
+          (synergyActive(this.levels, 'night_grid') ? 10 : 0)
         this.effects.emitRing(this.player.x, this.player.y, 80, '#93c5fd', 0.8, 3)
         this.emitBuffs()
       }
@@ -549,8 +551,9 @@ export class Game {
       if (this.shieldTimer <= 0) {
         this.shieldTimer = Math.max(
           8,
-          CONFIG.upgrades.insulationCooldown +
-            insulation * CONFIG.upgrades.insulationPerLevel,
+          (CONFIG.upgrades.insulationCooldown +
+            insulation * CONFIG.upgrades.insulationPerLevel) *
+            (synergyActive(this.levels, 'reserve') ? 0.7 : 1),
         )
         if (!this.player.shieldActive) {
           this.player.shieldActive = true
@@ -570,7 +573,8 @@ export class Game {
     if (this.dashHealSet.size >= DASH_HEAL_LIMIT) return
 
     const healAmount =
-      CONFIG.player.dashHealBase + level * CONFIG.player.dashHealPerLevel
+      (CONFIG.player.dashHealBase + level * CONFIG.player.dashHealPerLevel) *
+      (synergyActive(this.levels, 'reserve') ? 1.8 : 1)
     const radius = CONFIG.player.dashHealRadius
 
     const consider = (enemy: Enemy): void => {
@@ -594,7 +598,6 @@ export class Game {
     for (const enemy of this.enemies.list) consider(enemy)
   }
 
-  /** Расписание песочницы: мини-босс каждую минуту, боссы на 2:30 и в финале. */
   private updateSandboxSchedule(): void {
     const miniAt = CONFIG.sandbox.miniBossAtSec
     while (
@@ -620,13 +623,33 @@ export class Game {
     }
   }
 
+  private updateEndlessSchedule(): void {
+    const target = Math.floor(this.elapsed / CONFIG.endless.bossEverySec)
+    while (this.endlessBossIndex < target) {
+      const order = CONFIG.sandbox.fullBossOrder
+      const defId = order[this.endlessBossIndex % order.length]
+      this.endlessBossIndex += 1
+      this.enemies.spawnBoss(defId, this.player, false)
+    }
+  }
+
+  private registerDamage(amount: number): void {
+    if (amount <= 0) return
+    this.comboValue = this.comboTimer > 0 ? this.comboValue + amount : amount
+    this.comboTimer = 2
+    if (this.comboValue > this.bestCombo) this.bestCombo = this.comboValue
+  }
+
   private updateEvents(dt: number): void {
     this.timeEventTimer += dt
     if (this.timeEventTimer >= 0.1) {
       this.timeEventTimer = 0
       this.events.emit('time', {
         elapsed: this.elapsed,
-        remaining: Math.max(0, CONFIG.game.durationSec - this.elapsed),
+        remaining:
+          this.mode === 'endless'
+            ? this.elapsed
+            : Math.max(0, CONFIG.game.durationSec - this.elapsed),
       })
     }
 
@@ -797,7 +820,7 @@ export class Game {
   private handleBossDefeated(boss: Enemy): void {
     this.effects.emitRing(boss.x, boss.y, 220, boss.def.color, 0.9, 4)
     this.pendingBossHud = null
-    const wins = this.mode === 'classic' || boss.finalBoss
+    const wins = boss.finalBoss || (this.mode === 'classic' && boss.def.tier === 'boss')
     if (wins) {
       this.events.emit('boss', { boss: null })
       this.finish(true)
@@ -825,9 +848,14 @@ export class Game {
       return
     }
 
-    const reduction = Math.min(0.6, (this.levels.class_a ?? 0) * 0.08)
+    const reduction = Math.min(
+      0.6,
+      (this.levels.class_a ?? 0) * 0.08 +
+        (synergyActive(this.levels, 'night_grid') ? 0.08 : 0),
+    )
     const amount = Math.max(1, raw * this.difficulty.enemyDamage * (1 - reduction))
     this.player.hp = Math.max(0, this.player.hp - amount)
+    this.damageTaken += amount
     this.player.invulnerable = CONFIG.player.iframesSec
     this.addShake(7)
     this.effects.emitBurst(this.player.x, this.player.y, CONFIG.colors.danger, 10)
@@ -880,6 +908,9 @@ export class Game {
       energySavedKwh,
       chests: this.chests,
       newFactIds: Array.from(this.runFacts),
+      synergyIds: activeSynergies(this.levels).map((def) => def.id),
+      bestCombo: this.bestCombo,
+      damageTaken: this.damageTaken,
     }
   }
 
@@ -907,7 +938,6 @@ export class Game {
     this.events.emit('buff', { buffs })
   }
 
-  /** Состояние предметов и усилений для боковых панелей. */
   private emitUpgrades(): void {
     this.events.emit('upgrades', { levels: { ...this.levels } })
   }

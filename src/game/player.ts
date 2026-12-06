@@ -1,9 +1,10 @@
 import { CONFIG } from './config'
 import type { Effects } from './effects'
 import type { InputController } from './input'
+import type { SkinDef } from '../data/skins'
+import { SKIN_BY_ID } from '../data/skins'
 import { drawShadow, drawSprite } from './sprites'
 
-/** Шаровая молния: движение, рывок, замедление и щит. */
 export class Player {
   x = 0
   y = 0
@@ -12,6 +13,7 @@ export class Player {
   hp: number = CONFIG.player.maxHp
   readonly maxHp: number = CONFIG.player.maxHp
   readonly radius = CONFIG.player.radius
+  skin: SkinDef = SKIN_BY_ID.classic
 
   dashTimer = 0
   dashCooldown = 0
@@ -150,9 +152,9 @@ export class Player {
     ctx.globalCompositeOperation = 'lighter'
 
     const aura = [
-      { scale: 3.4, color: 'rgba(34, 211, 238, 0.035)' },
-      { scale: 2.4, color: 'rgba(34, 211, 238, 0.055)' },
-      { scale: 1.7, color: 'rgba(103, 232, 249, 0.08)' },
+      { scale: 3.4, color: this.skin.aura[0] },
+      { scale: 2.4, color: this.skin.aura[1] },
+      { scale: 1.7, color: this.skin.aura[2] },
     ]
     for (const layer of aura) {
       ctx.beginPath()
@@ -174,11 +176,13 @@ export class Player {
     ctx.globalAlpha = blinking ? 0.35 : 1
     ctx.shadowColor = this.slowTimer > 0
       ? 'rgba(251, 113, 133, 0.7)'
-      : 'rgba(34, 211, 238, 0.65)'
+      : this.skin.glow
     ctx.shadowBlur = 22
+    if (this.skin.filter !== 'none') ctx.filter = this.skin.filter
     drawSprite(ctx, 'player', 0, 0, this.radius * 2.5, {
       flip: this.vx < -1,
     })
+    if (this.skin.filter !== 'none') ctx.filter = 'none'
     ctx.shadowBlur = 0
 
     ctx.restore()

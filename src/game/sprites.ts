@@ -1,5 +1,3 @@
-// Пиксельные спрайты: рисуем из символьных карт в offscreen-canvas.
-// Никаких внешних ассетов и анимаций — только статичные кадры, как в 16-бит играх.
 
 interface PixelArt {
   rows: string[]
@@ -528,14 +526,11 @@ function getSprite(key: SpriteKey): Sprite {
 }
 
 export interface SpriteDrawOptions {
-  /** Мигание после урона: спрайт вспыхивает белым. */
   flash?: boolean
   alpha?: number
-  /** Отразить по горизонтали. */
   flip?: boolean
 }
 
-/** Рисует спрайт по центру в мировых координатах. width — ширина в пикселях мира. */
 export function drawSprite(
   ctx: CanvasRenderingContext2D,
   key: SpriteKey,
@@ -567,7 +562,6 @@ export function drawSprite(
   ctx.imageSmoothingEnabled = smoothing
 }
 
-/** Пиксельная тень под спрайтом: три прямоугольника вместо сглаженного эллипса. */
 export function drawShadow(
   ctx: CanvasRenderingContext2D,
   x: number,

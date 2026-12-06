@@ -1,4 +1,3 @@
-// Локализация контента: данные хранят RU-базу и необязательный BE-перевод.
 
 import type { Lang } from '../i18n/ui'
 import type { Dilemma, EnemyDef, FactEntry, UpgradeDef } from '../game/types'
@@ -29,7 +28,6 @@ export function enemyName(def: EnemyDef, lang: Lang): string {
   return lang === 'be' ? (def.nameBe ?? def.name) : def.name
 }
 
-/** Возвращает копию дилеммы с текстом на выбранном языке. */
 export function localizeDilemma(source: Dilemma, lang: Lang): Dilemma {
   const be = lang === 'be'
   return {

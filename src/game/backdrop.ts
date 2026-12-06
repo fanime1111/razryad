@@ -1,11 +1,8 @@
-// Пиксельный фон матча: тема локации задаёт покрытие, декор и набор предметов.
-// Всё рисуется кодом, без внешних файлов: тайлы создаются один раз при старте матча.
 
 import type { LocationTheme, PropKind } from './locations'
 
 const GROUND_TILE = 128
 const DECOR_TILE = 384
-/** Один «пиксель» предмета в мировых координатах. */
 const PX = 6
 
 function mulberry32(seed: number): () => number {
@@ -36,20 +33,17 @@ function makeGroundTile(theme: LocationTheme): HTMLCanvasElement {
   ctx.fillRect(0, 0, GROUND_TILE, GROUND_TILE)
 
   if (theme.style === 'planks') {
-    // Паркет: доски в два оттенка, смещённые торцы, сучки и стыки.
     const plank = 16
     for (let row = 0; row < GROUND_TILE / plank; row += 1) {
       const y = row * plank
       ctx.fillStyle = row % 2 === 0 ? theme.slabA : theme.slabB
       ctx.fillRect(0, y, GROUND_TILE, plank - 1)
 
-      // Фаска: светлая кромка сверху, тёмная снизу.
       ctx.fillStyle = 'rgba(255, 226, 175, 0.06)'
       ctx.fillRect(0, y, GROUND_TILE, 1)
       ctx.fillStyle = theme.seam
       ctx.fillRect(0, y + plank - 1, GROUND_TILE, 1)
 
-      // Торец доски — смещается от ряда к ряду.
       const joint = (row * 29 + 11) % GROUND_TILE
       ctx.fillStyle = theme.grain
       ctx.fillRect(joint, y, 1, plank - 1)
@@ -72,13 +66,11 @@ function makeGroundTile(theme: LocationTheme): HTMLCanvasElement {
       }
     }
   } else if (theme.style === 'concrete') {
-    // Бетонные плиты 32×32 со швами, фаской, болтами и трещинами.
     const slab = 32
     for (let row = 0; row < GROUND_TILE / slab; row += 1) {
       for (let col = 0; col < GROUND_TILE / slab; col += 1) {
         const x = col * slab
         const y = row * slab
-        // Оттенок плиты — детерминированный, без «шахматки» и провалов в чёрный.
         const h = (Math.imul(row + 1, 374761393) ^ Math.imul(col + 1, 668265263)) >>> 0
         ctx.fillStyle = (h >>> 13) % 2 === 0 ? theme.slabA : theme.slabB
         ctx.fillRect(x, y, slab, slab)
@@ -89,7 +81,6 @@ function makeGroundTile(theme: LocationTheme): HTMLCanvasElement {
         ctx.fillRect(x, y + slab - 1, slab, 1)
         ctx.fillRect(x + slab - 1, y, 1, slab)
 
-        // Болт в углу плиты.
         ctx.fillStyle = theme.grain
         ctx.fillRect(x + 2, y + 2, 2, 2)
         ctx.fillStyle = 'rgba(255, 255, 255, 0.12)'
@@ -105,7 +96,6 @@ function makeGroundTile(theme: LocationTheme): HTMLCanvasElement {
       ctx.fillRect(x, y, 2 + Math.floor(random() * 4), 1)
     }
   } else if (theme.style === 'roof') {
-    // Рубероид: широкие полосы, шов с наплывом и гравий. Без «кирпичной» кладки.
     const band = 32
     for (let row = 0; row < GROUND_TILE / band; row += 1) {
       const y = row * band
@@ -113,7 +103,6 @@ function makeGroundTile(theme: LocationTheme): HTMLCanvasElement {
       ctx.fillRect(0, y, GROUND_TILE, band)
       ctx.fillStyle = 'rgba(255, 255, 255, 0.03)'
       ctx.fillRect(0, y, GROUND_TILE, 1)
-      // Шов: тёмная линия и светлый блик.
       ctx.fillStyle = theme.seam
       ctx.fillRect(0, y + band - 2, GROUND_TILE, 2)
       ctx.fillStyle = 'rgba(150, 170, 195, 0.07)'
@@ -132,7 +121,6 @@ function makeGroundTile(theme: LocationTheme): HTMLCanvasElement {
           : 'rgba(210, 222, 235, 0.09)'
       ctx.fillRect(x, y, 1 + Math.floor(random() * 2), 1)
     }
-    // Пятна залитой мастики — едва заметные, чтобы не рябило.
     for (let i = 0; i < 3; i += 1) {
       ctx.fillStyle = 'rgba(0, 0, 0, 0.06)'
       ctx.fillRect(
@@ -143,7 +131,6 @@ function makeGroundTile(theme: LocationTheme): HTMLCanvasElement {
       )
     }
   } else {
-    // Печатная плата: зелёная маска и мелкая стеклоткань.
     const random = mulberry32(7151)
     for (let i = 0; i < 120; i += 1) {
       const x = Math.floor(random() * GROUND_TILE)
@@ -175,8 +162,6 @@ function makeDecorTile(theme: LocationTheme): HTMLCanvasElement {
   const random = mulberry32(4211)
 
   if (theme.style === 'circuit') {
-    // Печатная плата: связная сеть дорожек, площадки и шелкография.
-    // Линии выходят за края тайла, поэтому соседние тайлы стыкуются в единую плату.
     const gold = '#d8a94a'
     const goldDark = '#a87f2c'
     const pad = (x: number, y: number, size = 5): void => {
@@ -198,20 +183,17 @@ function makeDecorTile(theme: LocationTheme): HTMLCanvasElement {
       ctx.fillRect(x, from, 2, to - from)
     }
 
-    // Горизонтальные шины через весь тайл.
     for (let i = 0; i < 3; i += 1) {
       const y = 30 + Math.floor(random() * 26) + i * 118
       hLine(y, 0, DECOR_TILE)
       pad(24 + Math.floor(random() * 60), y + 1)
       pad(DECOR_TILE - 30 - Math.floor(random() * 50), y + 1)
     }
-    // Вертикальные шины.
     for (let i = 0; i < 2; i += 1) {
       const x = 30 + Math.floor(random() * 40) + i * 168
       vLine(x, 0, DECOR_TILE)
       pad(x + 1, 30 + Math.floor(random() * 40))
     }
-    // Г-образные трассы: с левого края уходят вверх или вниз.
     for (let i = 0; i < 2; i += 1) {
       const y = 40 + Math.floor(random() * (DECOR_TILE - 90))
       const x = 90 + Math.floor(random() * (DECOR_TILE - 180))
@@ -221,7 +203,6 @@ function makeDecorTile(theme: LocationTheme): HTMLCanvasElement {
       pad(x + 1, y + 1)
     }
 
-    // Ряд контактных площадок — как у разъёма.
     for (let p = 0; p < 7; p += 1) {
       const px = 30 + p * 16
       const py = 316 + Math.floor(random() * 8)
@@ -231,7 +212,6 @@ function makeDecorTile(theme: LocationTheme): HTMLCanvasElement {
       ctx.fillRect(px + 2, py + 3, 2, 4)
     }
 
-    // Шелкография: контуры корпусов, выводы, подписи.
     for (let i = 0; i < 3; i += 1) {
       const x = 20 + Math.floor(random() * (DECOR_TILE - 110))
       const y = 20 + Math.floor(random() * (DECOR_TILE - 70))
@@ -240,7 +220,6 @@ function makeDecorTile(theme: LocationTheme): HTMLCanvasElement {
       ctx.strokeStyle = 'rgba(225, 240, 230, 0.3)'
       ctx.lineWidth = 1
       ctx.strokeRect(x + 0.5, y + 0.5, w, h)
-      // Ножки по бокам.
       for (let py = y + 3; py < y + h - 2; py += 6) {
         ctx.fillStyle = gold
         ctx.fillRect(x - 3, py, 4, 3)
@@ -251,7 +230,6 @@ function makeDecorTile(theme: LocationTheme): HTMLCanvasElement {
       ctx.fillRect(x + 4, y + 8, 6, 1)
     }
 
-    // Одиночные переходные отверстия.
     for (let i = 0; i < 8; i += 1) {
       pad(
         10 + Math.floor(random() * (DECOR_TILE - 20)),
@@ -267,7 +245,6 @@ function makeDecorTile(theme: LocationTheme): HTMLCanvasElement {
     return canvas
   }
 
-  // Кабельные трассы: извилистые линии с редкими искрами.
   for (let cable = 0; cable < 3; cable += 1) {
     let x = Math.floor(random() * DECOR_TILE)
     let y = Math.floor(random() * DECOR_TILE)
@@ -286,7 +263,6 @@ function makeDecorTile(theme: LocationTheme): HTMLCanvasElement {
     ctx.fillRect(x, y, 3, 3)
   }
 
-  // Пятна и потёртости — крупные и мягкие, чтобы пол не был ватным.
   for (let i = 0; i < 5; i += 1) {
     const x = Math.floor(random() * DECOR_TILE)
     const y = Math.floor(random() * DECOR_TILE)
@@ -298,7 +274,6 @@ function makeDecorTile(theme: LocationTheme): HTMLCanvasElement {
     ctx.fillRect(x + 6, y + 4, w - 12, h - 8)
   }
 
-  // Светлые крапинки и мелкий мусор.
   for (let i = 0; i < 26; i += 1) {
     ctx.fillStyle = random() < 0.5 ? theme.decor.speckA : theme.decor.speckB
     ctx.fillRect(Math.floor(random() * DECOR_TILE), Math.floor(random() * DECOR_TILE), 2, 1)
@@ -307,7 +282,6 @@ function makeDecorTile(theme: LocationTheme): HTMLCanvasElement {
   return canvas
 }
 
-/** Предмет на полу: координаты в «пикселях» PX, только прямоугольники. */
 function drawProp(
   ctx: CanvasRenderingContext2D,
   kind: PropKind,
@@ -352,7 +326,6 @@ function drawProp(
       r(-w / 2, -h / 2, w, h, C.f)
       r(-w / 2 + 1, -h / 2 + 1, w - 2, h - 2, C.F)
       r(-w / 2 + 2, -h / 2 + 2, w - 4, h - 4, C.f)
-      // Узор: рамка и ромбы.
       r(-w / 2 + 3, -h / 2 + 3, w - 6, 1, C.F)
       r(-w / 2 + 3, h / 2 - 4, w - 6, 1, C.F)
       for (let i = 1; i < 4; i += 1) {
@@ -508,21 +481,17 @@ function drawProp(
     }
     case 'chip': {
       r(-6, 6, 12, 1, 'rgba(0, 0, 0, 0.3)')
-      // Контактная площадка под чипом.
       r(-6.5, -5, 13, 10, '#0e1a13')
       r(-6, -4.5, 12, 9, C.P)
       r(-5.5, -4, 11, 7.5, '#4d6d57')
-      // Метка первого вывода и ключ.
       r(-5, -3.5, 1, 1, '#e2e8f0')
       r(-1, -4.5, 2, 1, C.p)
-      // Ножки: золотые площадки с обеих сторон.
       for (let i = -3; i <= 3; i += 2) {
         r(-7, i, 1, 1, C.G)
         r(6, i, 1, 1, C.G)
         r(-7.5, i, 0.5, 1, C.S)
         r(7, i, 0.5, 1, C.S)
       }
-      // Маркировка корпуса.
       r(-3, 0, 6, 1, '#d7e3da')
       r(-3, 2, 4, 1, C.G)
       break
@@ -570,7 +539,6 @@ function drawProp(
       break
     }
     case 'lamp': {
-      // Тёплое пятно света на полу и маленькое основание.
       r(-2, -1, 4, 4, C.m)
       r(-1, 0, 2, 2, theme.decor.glowA)
       r(-3, 3, 6, 1, 'rgba(0, 0, 0, 0.24)')
@@ -579,7 +547,6 @@ function drawProp(
   }
 }
 
-/** Компактные пары/кучки, чтобы предметы лежали по смыслу, а не россыпью. */
 const CLUSTERS: Partial<Record<PropKind, PropKind[]>> = {
   rug: ['papers', 'socket', 'lamp'],
   box: ['toolbox', 'cable'],
@@ -592,7 +559,6 @@ const CLUSTERS: Partial<Record<PropKind, PropKind[]>> = {
   drain: ['pipe', 'puddle'],
 }
 
-/** Фон рисуется в мировых координатах и скроллится вместе с камерой. */
 export class Backdrop {
   private readonly theme: LocationTheme
   private readonly salt: number
@@ -613,7 +579,6 @@ export class Backdrop {
     this.ground = ctx.createPattern(makeGroundTile(this.theme), 'repeat')
     this.decor = ctx.createPattern(makeDecorTile(this.theme), 'repeat')
 
-    // Крупнее пиксель покрытия: тайлы рисуются в 2 раза больше.
     if (typeof DOMMatrix !== 'undefined') {
       const matrix = new DOMMatrix([2, 0, 0, 2, 0, 0])
       this.ground?.setTransform(matrix)
@@ -649,7 +614,6 @@ export class Backdrop {
     this.drawProps(ctx, left, top, right, bottom)
   }
 
-  /** Предметы по мировым ячейкам: редко, но кучками и с тенью. */
   private drawProps(
     ctx: CanvasRenderingContext2D,
     left: number,
@@ -661,7 +625,6 @@ export class Backdrop {
     if (kinds.length === 0) return
 
     const circuit = this.theme.style === 'circuit'
-    // На плате детали — часть рисунка, поэтому их чуть больше. На полу — реже.
     const cell = circuit ? 430 : 520
     const skipChance = circuit ? 0.12 : 0.28
     const clearRadius = circuit ? 150 : 200
@@ -681,7 +644,6 @@ export class Backdrop {
         const kind = kinds[Math.floor(random() * kinds.length)]
         const x = cx * cell + 70 + random() * (cell - 140)
         const y = cy * cell + 70 + random() * (cell - 140)
-        // Не заваливаем стартовую площадку.
         if (Math.hypot(x, y) < clearRadius) continue
 
         this.drawPropAt(ctx, kind, x, y, random)
@@ -714,14 +676,12 @@ export class Backdrop {
     ctx.save()
     ctx.translate(Math.round(x / PX) * PX, Math.round(y / PX) * PX)
 
-    // Мягкая тень под предметом, чтобы он не «плавал» на полу.
     if (kind !== 'lamp' && kind !== 'puddle' && kind !== 'cable') {
       ctx.fillStyle = 'rgba(0, 0, 0, 0.16)'
       ctx.fillRect(-4 * PX, 1.5 * PX, 8 * PX, 2 * PX)
     }
 
     if (kind === 'lamp') {
-      // Радиальное световое пятно — единственное сглаженное место, оно про свет.
       const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 9 * PX)
       glow.addColorStop(0, 'rgba(242, 184, 75, 0.22)')
       glow.addColorStop(0.55, 'rgba(242, 184, 75, 0.09)')

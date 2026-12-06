@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, Keyboard, Sparkles } from 'lucide-react'
+import { Achievements } from './components/Achievements'
+import { AchievementToast } from './components/AchievementToast'
 import { DilemmaModal } from './components/DilemmaModal'
 import { Energodex } from './components/Energodex'
 import { GameCanvas } from './components/GameCanvas'
@@ -8,11 +10,15 @@ import { GameOver } from './components/GameOver'
 import { HUD } from './components/HUD'
 import { LoadoutPanels } from './components/LoadoutPanels'
 import { MainMenu } from './components/MainMenu'
+import { PauseOverlay } from './components/PauseOverlay'
 import { SandboxPanel } from './components/SandboxPanel'
+import { Shop } from './components/Shop'
+import { StoryIntro } from './components/StoryIntro'
 import { TouchJoystick } from './components/TouchJoystick'
 import { UpgradeModal } from './components/UpgradeModal'
 import { CONFIG } from './game/config'
 import { DIFFICULTY_BY_ID, difficultyName } from './game/difficulty'
+import { activeSynergies } from './data/synergies'
 import type { Game } from './game/engine'
 import { LOCATION_BY_ID, locationName } from './game/locations'
 import { sound } from './game/sound'
@@ -26,18 +32,37 @@ import type {
   UpgradeOffer,
 } from './game/types'
 import {
+  ACHIEVEMENTS,
+  satisfiedAchievements,
+} from './data/achievements'
+import type { AchievementDef, AchievementContext } from './data/achievements'
+import { SKIN_BY_ID } from './data/skins'
+import {
+  addSparks,
+  loadActiveSkin,
+  loadLifetime,
   loadMuted,
   loadOpenedFacts,
+  loadOwnedSkins,
   loadRecords,
   loadSetup,
+  loadSparks,
+  loadStorySeen,
+  loadUnlockedAchievements,
   openFact,
+  saveActiveSkin,
   saveMuted,
   saveRun,
   saveSetup,
+  saveStorySeen,
+  sparksForRun,
+  spendSparks,
+  unlockAchievement,
+  unlockSkin,
 } from './lib/progress'
 import type { MatchSetup } from './lib/progress'
 
-type Screen = 'menu' | 'playing' | 'energodex' | 'gameover'
+type Screen = 'menu' | 'story' | 'playing' | 'energodex' | 'gameover' | 'shop' | 'achievements'
 
 interface HudState {
   hp: number
@@ -76,11 +101,23 @@ export default function App() {
   const [dilemma, setDilemma] = useState<Dilemma | null>(null)
   const [dilemmaResult, setDilemmaResult] = useState<DilemmaResult | null>(null)
   const [sandboxOpen, setSandboxOpen] = useState(false)
+  const [paused, setPaused] = useState(false)
+  const [storyTarget, setStoryTarget] = useState<'play' | 'menu'>('play')
   const [opened, setOpened] = useState<string[]>(loadOpenedFacts)
   const [records, setRecords] = useState(loadRecords)
   const [muted, setMuted] = useState(loadMuted)
   const [setup, setSetup] = useState<MatchSetup>(loadSetup)
+  const [sparks, setSparks] = useState(loadSparks)
+  const [ownedSkins, setOwnedSkins] = useState<string[]>(loadOwnedSkins)
+  const [activeSkin, setActiveSkin] = useState<string>(loadActiveSkin)
+  const [unlockedAch, setUnlockedAch] = useState<string[]>(loadUnlockedAchievements)
+  const [newAchievementIds, setNewAchievementIds] = useState<string[]>([])
+  const [sparksEarned, setSparksEarned] = useState(0)
+  const [toast, setToast] = useState<AchievementDef | null>(null)
+  const [toastQueue, setToastQueue] = useState<AchievementDef[]>([])
   const openedAtStart = useRef<string[]>([])
+  const killsRef = useRef(0)
+  const levelsRef = useRef<Record<string, number>>({})
 
   useEffect(() => {
     sound.setMuted(muted)
@@ -91,15 +128,86 @@ export default function App() {
     saveSetup(setup)
   }, [setup])
 
-  // React только слушает события движка — игровой стейт сюда не переезжает.
+  useEffect(() => {
+    if (toast || toastQueue.length === 0) return
+    setToast(toastQueue[0])
+    setToastQueue((queue) => queue.slice(1))
+  }, [toast, toastQueue])
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(null), 3200)
+    return () => window.clearTimeout(timer)
+  }, [toast])
+
+  const registerLive = (synergyIds: string[]) => {
+    const stats: RunStats = {
+      elapsedSec: 0,
+      kills: killsRef.current,
+      correctAnswers: 0,
+      wrongAnswers: 0,
+      level: 1,
+      energySavedKwh: 0,
+      chests: 0,
+      newFactIds: [],
+      synergyIds,
+      bestCombo: 0,
+      damageTaken: 0,
+    }
+    const context: AchievementContext = {
+      stats,
+      victory: false,
+      mode: setup.mode,
+      lifetime: loadLifetime(),
+    }
+    const unlocked = loadUnlockedAchievements()
+    const hits = ACHIEVEMENTS.filter(
+      (item) => item.live && !unlocked.includes(item.id) && item.check(context),
+    )
+    if (hits.length === 0) return
+    const next = [...unlocked]
+    for (const hit of hits) {
+      if (unlockAchievement(hit.id)) next.push(hit.id)
+    }
+    setUnlockedAch(next)
+    setToastQueue((queue) => [...queue, ...hits])
+  }
+
   useEffect(() => {
     if (!game) return
 
     const finish = (victory: boolean, runStats: RunStats) => {
       const before = new Set(openedAtStart.current)
       setNewFactIds(runStats.newFactIds.filter((id) => !before.has(id)))
-      // Песочница — для экспериментов, рекорды она не переписывает.
-      setRecords(setup.mode === 'sandbox' ? loadRecords() : saveRun(runStats, victory))
+
+      if (setup.mode === 'sandbox') {
+        setRecords(loadRecords())
+      } else {
+        setRecords(saveRun(runStats, victory, setup.mode))
+      }
+
+      const earned = setup.mode === 'sandbox' ? 0 : sparksForRun(runStats)
+      if (earned > 0) {
+        addSparks(earned)
+        setSparks(loadSparks())
+      }
+      setSparksEarned(earned)
+
+      const unlocked = loadUnlockedAchievements()
+      const context: AchievementContext = {
+        stats: runStats,
+        victory,
+        mode: setup.mode,
+        lifetime: loadLifetime(),
+      }
+      const hits = satisfiedAchievements(context, unlocked)
+      const next = [...unlocked]
+      for (const hit of hits) {
+        if (unlockAchievement(hit.id)) next.push(hit.id)
+      }
+      setUnlockedAch(next)
+      setNewAchievementIds(hits.map((hit) => hit.id))
+
       setStats(runStats)
       setResult(victory ? 'victory' : 'blackout')
       setOffer(null)
@@ -107,6 +215,7 @@ export default function App() {
       setDilemmaResult(null)
       setBoss(null)
       setSandboxOpen(false)
+      setPaused(false)
       setScreen('gameover')
     }
 
@@ -130,13 +239,21 @@ export default function App() {
       ),
       game.on('boss', (payload) => setBoss(payload.boss)),
       game.on('buff', (payload) => setBuffs(payload.buffs)),
-      game.on('upgrades', (payload) => setUpgradeLevels(payload.levels)),
+      game.on('upgrades', (payload) => {
+        levelsRef.current = payload.levels
+        setUpgradeLevels(payload.levels)
+        registerLive(activeSynergies(payload.levels).map((def) => def.id))
+      }),
       game.on('upgradeOffer', (payload) => setOffer(payload.offer)),
       game.on('dilemmaOffer', (payload) => {
         setDilemma(payload.dilemma)
         setDilemmaResult(null)
       }),
       game.on('dilemmaResult', (payload) => setDilemmaResult(payload)),
+      game.on('kill', () => {
+        killsRef.current += 1
+        registerLive(activeSynergies(levelsRef.current).map((def) => def.id))
+      }),
       game.on('fact', (payload) => {
         setOpened((prev) => {
           if (prev.includes(payload.factId)) return prev
@@ -155,10 +272,17 @@ export default function App() {
   const startGame = () => {
     const openedNow = loadOpenedFacts()
     openedAtStart.current = openedNow
+    killsRef.current = 0
+    levelsRef.current = {}
     setOpened(openedNow)
     setStats(null)
     setNewFactIds([])
-    setHud(initialHud())
+    setNewAchievementIds([])
+    setSparksEarned(0)
+    setHud({
+      ...initialHud(),
+      timeLeftSec: setup.mode === 'endless' ? 0 : CONFIG.game.durationSec,
+    })
     setBoss(null)
     setBuffs(INITIAL_BUFFS)
     setUpgradeLevels({})
@@ -167,10 +291,36 @@ export default function App() {
     setDilemmaResult(null)
     setResult('blackout')
     setSandboxOpen(false)
+    setPaused(false)
+    setToast(null)
+    setToastQueue([])
     sound.unlock()
     sound.setMuted(muted)
     sound.click()
     setScreen('playing')
+  }
+
+  const beginPlay = () => {
+    if (loadStorySeen()) {
+      startGame()
+      return
+    }
+    setStoryTarget('play')
+    setScreen('story')
+  }
+
+  const openStory = () => {
+    setStoryTarget('menu')
+    setScreen('story')
+  }
+
+  const finishStory = () => {
+    saveStorySeen()
+    if (storyTarget === 'menu') {
+      setScreen('menu')
+    } else {
+      startGame()
+    }
   }
 
   const toggleMute = () => {
@@ -188,7 +338,6 @@ export default function App() {
   const chooseUpgrade = (id: string) => {
     if (!game) return
     game.chooseUpgrade(id)
-    // Движок мог сразу выдать следующую карточку за накопленный уровень.
     window.setTimeout(() => {
       if (game.getStatus() !== 'upgrade') setOffer(null)
     }, 0)
@@ -210,8 +359,68 @@ export default function App() {
     if (game?.getStatus() === 'paused') game.resume()
   }
 
+  const resumeGame = () => {
+    setPaused(false)
+    if (game?.getStatus() === 'paused') game.resume()
+  }
+
+  const exitToMenu = () => {
+    setPaused(false)
+    setSandboxOpen(false)
+    setOffer(null)
+    setDilemma(null)
+    setDilemmaResult(null)
+    setScreen('menu')
+  }
+
+  const buySkin = (skinId: string) => {
+    const skin = SKIN_BY_ID[skinId]
+    if (!skin || ownedSkins.includes(skinId)) return
+    if (!spendSparks(skin.price)) return
+    setOwnedSkins(unlockSkin(skinId))
+    saveActiveSkin(skinId)
+    setActiveSkin(skinId)
+    setSparks(loadSparks())
+  }
+
+  const equipSkin = (skinId: string) => {
+    if (!ownedSkins.includes(skinId)) return
+    saveActiveSkin(skinId)
+    setActiveSkin(skinId)
+  }
+
+  useEffect(() => {
+    if (screen !== 'playing' || !game) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      const status = game.getStatus()
+      if (status === 'running') {
+        event.preventDefault()
+        game.pause()
+        setPaused(true)
+        sound.click()
+      } else if (status === 'paused' && !sandboxOpen) {
+        event.preventDefault()
+        setPaused(false)
+        game.resume()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [screen, game, sandboxOpen])
+
+  useEffect(() => {
+    if (screen === 'shop' || screen === 'achievements' || screen === 'menu') {
+      setSparks(loadSparks())
+      setOwnedSkins(loadOwnedSkins())
+      setActiveSkin(loadActiveSkin())
+      setUnlockedAch(loadUnlockedAchievements())
+    }
+  }, [screen])
+
   const locationDef = LOCATION_BY_ID[setup.location] ?? LOCATION_BY_ID.apartment
   const difficultyDef = DIFFICULTY_BY_ID[setup.difficulty] ?? DIFFICULTY_BY_ID.normal
+  const synergies = activeSynergies(upgradeLevels)
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-ink text-slate-200">
@@ -229,22 +438,44 @@ export default function App() {
               records={records}
               openedCount={opened.length}
               muted={muted}
+              sparks={sparks}
               setup={setup}
               onSetupChange={setSetup}
-              onPlay={startGame}
+              onPlay={beginPlay}
+              onStory={openStory}
               onEnergodex={() => setScreen('energodex')}
+              onShop={() => setScreen('shop')}
+              onAchievements={() => setScreen('achievements')}
               onToggleMute={toggleMute}
             />
           )}
 
+          {screen === 'shop' && (
+            <Shop
+              sparks={sparks}
+              owned={ownedSkins}
+              active={activeSkin}
+              onBuy={buySkin}
+              onEquip={equipSkin}
+              onBack={() => setScreen('menu')}
+            />
+          )}
+
+          {screen === 'achievements' && (
+            <Achievements unlocked={unlockedAch} onBack={() => setScreen('menu')} />
+          )}
+
+          {screen === 'story' && <StoryIntro onFinish={finishStory} />}
+
           {screen === 'playing' && (
-            <div className="relative h-full w-full overflow-hidden bg-ink">
+            <div className="relative h-full w-full select-none overflow-hidden bg-ink">
               <GameCanvas
                 onReady={setGame}
                 lang={lang}
                 location={setup.location}
                 difficulty={setup.difficulty}
                 mode={setup.mode}
+                skin={activeSkin}
               />
               <HUD
                 hp={hud.hp}
@@ -255,6 +486,7 @@ export default function App() {
                 level={hud.level}
                 boss={boss}
                 buffs={buffs}
+                synergies={synergies}
                 location={locationName(locationDef, lang)}
                 difficulty={difficultyName(difficultyDef, lang)}
                 mode={setup.mode}
@@ -275,7 +507,7 @@ export default function App() {
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setScreen('menu')}
+                      onClick={exitToMenu}
                       className="pointer-events-auto inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#0b1119]/80 px-3 py-2 text-[11px] font-medium text-slate-400 backdrop-blur-md transition-colors hover:border-white/20 hover:text-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ember"
                     >
                       <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
@@ -314,13 +546,22 @@ export default function App() {
                 <SandboxPanel game={game} open={sandboxOpen} onClose={closeSandbox} />
               )}
 
-              <UpgradeModal offer={offer} onChoose={chooseUpgrade} />
+              <UpgradeModal offer={offer} levels={upgradeLevels} onChoose={chooseUpgrade} />
               <DilemmaModal
                 dilemma={dilemma}
                 result={dilemmaResult}
                 timeLimitSec={CONFIG.game.dilemmaTimeSec}
                 onAnswer={(index) => game?.answerDilemma(index)}
                 onClose={closeDilemma}
+              />
+
+              <AchievementToast achievement={toast} />
+              <PauseOverlay
+                open={paused}
+                muted={muted}
+                onResume={resumeGame}
+                onToggleMute={toggleMute}
+                onExit={exitToMenu}
               />
             </div>
           )}
@@ -332,9 +573,12 @@ export default function App() {
           {screen === 'gameover' && (
             <GameOver
               result={result}
+              mode={setup.mode}
               stats={stats}
               records={records}
               newFactIds={newFactIds}
+              newAchievementIds={newAchievementIds}
+              sparksEarned={sparksEarned}
               onRestart={startGame}
               onMenu={() => setScreen('menu')}
             />

@@ -1,8 +1,6 @@
-// Весь баланс и общие константы. Магических чисел в логике быть не должно.
 
 export const CONFIG = {
   game: {
-    /** Матч длится 5 минут — от полуночи до рассвета. */
     durationSec: 300,
     dilemmaTimeSec: 8,
     chestIntervalSec: 60,
@@ -38,7 +36,8 @@ export const CONFIG = {
     gridMajorEvery: 4,
     spawnRadius: 560,
     spawnRadiusSpread: 160,
-    /** Сколько живут мобы, призванные боссом. */
+    despawnRadius: 1250,
+    waveCullRadius: 860,
     summonLifetimeSec: 12,
     eliteHpMult: 2.5,
     eliteXpMult: 2.5,
@@ -75,7 +74,6 @@ export const CONFIG = {
     baseToNext: 5,
     perLevel: 4,
     magnetBase: 58,
-    /** Прирост радиуса сбора за уровень игрока (доля от базы). */
     magnetPerLevel: 0.03,
   },
   pickups: {
@@ -124,9 +122,7 @@ export const CONFIG = {
     beamDamage: 14,
   },
   sandbox: {
-    /** Каждую минуту — новый мини-босс. */
     miniBossAtSec: [60, 120, 180, 240],
-    /** 2:30 и финал — полноценные боссы. */
     fullBossAtSec: [150, 300],
     miniBossOrder: [
       'miniboss_shortcircuit',
@@ -144,6 +140,17 @@ export const CONFIG = {
     kwhPerKill: 0.0015,
     kwhPerCorrect: 0.2,
     kwhPerMinute: 0.05,
+    sparksPerKwh: 260,
+    sparksPerKill: 1,
+    sparksPerChest: 8,
+    sparksPerAnswer: 6,
+  },
+  endless: {
+    bossEverySec: 300,
+    waveCycleSec: 300,
+    spawnGrowth: 0.4,
+    hpGrowth: 0.4,
+    speedGrowth: 0.05,
   },
   effects: {
     trailPool: 220,

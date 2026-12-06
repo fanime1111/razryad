@@ -1,3 +1,4 @@
+import { synergyActive } from '../data/synergies'
 import { CONFIG } from './config'
 import type { Effects } from './effects'
 import type { Player } from './player'
@@ -40,7 +41,6 @@ export interface PickupCallbacks {
   onHeal: (amount: number) => void
 }
 
-/** Искры опыта, золотые сундуки и солнечные лучи. Всё на пулах. */
 export class PickupManager {
   private readonly sparks: Spark[]
   private readonly chests: Chest[]
@@ -111,7 +111,7 @@ export class PickupManager {
       1 +
       magnetLevel * CONFIG.upgrades.magnetPerLevel +
       Math.max(0, playerLevel - 1) * CONFIG.xp.magnetPerLevel
-    )
+    ) * (synergyActive(levels, 'superconduct') ? 1.4 : 1)
     const collectRadius = player.radius + 9
 
     for (const spark of this.sparks) {

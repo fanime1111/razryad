@@ -1,5 +1,3 @@
-// Единая карта иконок контента: апгрейды, враги и записи Энергодекса.
-// Эмодзи в данных остаются для canvas, но в интерфейсе рисуем аккуратные SVG.
 
 import {
   BadgeCheck,
@@ -38,7 +36,6 @@ import {
 import type { LucideIcon } from 'lucide-react'
 
 const CONTENT_ICONS: Record<string, LucideIcon> = {
-  // Враги
   charger: PlugZap,
   incandescent: Lightbulb,
   standby_tv: Tv,
@@ -53,7 +50,6 @@ const CONTENT_ICONS: Record<string, LucideIcon> = {
   miniboss_surge: UtilityPole,
   miniboss_phantom: ScanEye,
   miniboss_brownout: Lightbulb,
-  // Технологии
   chain_lightning: Zap,
   led_matrix: Lightbulb,
   smart_strip: Power,
@@ -66,7 +62,6 @@ const CONTENT_ICONS: Record<string, LucideIcon> = {
   capacitors: BatteryCharging,
   recuperation: Recycle,
   insulation: HousePlus,
-  // Привычки
   kettle: Coffee,
   soup: Soup,
   radiator: ThermometerSun,
@@ -94,13 +89,11 @@ interface ContentIconProps {
   className?: string
 }
 
-/** Иконка записи/апгрейда по id. Неизвестный id не ломает интерфейс. */
 export function ContentIcon({ name, className }: ContentIconProps) {
   const Icon = CONTENT_ICONS[name] ?? Zap
   return <Icon className={className} aria-hidden />
 }
 
-/** Иконка категории Энергодекса. */
 export function CategoryIcon({ category, className }: { category: string; className?: string }) {
   const Icon = CATEGORY_ICONS[category] ?? Leaf
   return <Icon className={className} aria-hidden />
