@@ -1,0 +1,155 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #080b10;
+  --color-surface: #0e141d;
+  --color-surface-2: #141c27;
+  --color-ember: #f2b84b;
+  --color-ember-soft: #ffd98a;
+  --color-mint: #5eead4;
+  --color-rose: #fb7185;
+  --font-sans: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system,
+    "Helvetica Neue", Arial, sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #080b10;
+  color: #e8edf4;
+  -webkit-font-smoothing: antialiased;
+  font-family: var(--font-sans);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+canvas {
+  display: block;
+}
+
+::selection {
+  background: rgba(242, 184, 75, 0.28);
+  color: #fff;
+}
+
+/* Фон приложения: тёплый и холодный свет по краям + глубокая база. */
+.app-bg {
+  background:
+    radial-gradient(900px 560px at 82% -8%, rgba(242, 184, 75, 0.09), transparent 62%),
+    radial-gradient(760px 620px at 4% 108%, rgba(94, 234, 212, 0.055), transparent 60%),
+    linear-gradient(180deg, #0a0f16 0%, #080b10 55%, #070a0e 100%);
+}
+
+/* Едва заметная сетка: намёк на игровое поле, а не неоновая решётка. */
+.grid-faint {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
+  background-size: 64px 64px;
+  background-position: center;
+  mask-image: radial-gradient(ellipse at center, black 8%, transparent 76%);
+  -webkit-mask-image: radial-gradient(ellipse at center, black 8%, transparent 76%);
+}
+
+.noise {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.035;
+}
+
+/* Поверхности интерфейса. */
+.panel {
+  background: linear-gradient(180deg, rgba(20, 28, 39, 0.92), rgba(13, 19, 27, 0.94));
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  box-shadow:
+    0 28px 70px -32px rgba(0, 0, 0, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.045);
+}
+
+.panel-soft {
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+/* Арт-сцена в меню. */
+.orb-float {
+  animation: orb-float 6s ease-in-out infinite;
+}
+
+.orb-orbit {
+  animation: orb-orbit 14s linear infinite;
+}
+
+.orb-orbit-reverse {
+  animation: orb-orbit 22s linear infinite reverse;
+}
+
+.orb-pulse {
+  animation: orb-pulse 3.4s ease-in-out infinite;
+}
+
+@keyframes orb-float {
+  0%,
+  100% {
+    transform: translateY(-6px);
+  }
+  50% {
+    transform: translateY(8px);
+  }
+}
+
+@keyframes orb-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes orb-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.8;
+    transform: scale(1.06);
+  }
+}
+
+/* Аккуратный скроллбар. */
+.soft-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+}
+
+.soft-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.soft-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.soft-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.24);
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orb-float,
+  .orb-orbit,
+  .orb-orbit-reverse,
+  .orb-pulse {
+    animation: none;
+  }
+}
