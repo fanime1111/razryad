@@ -3,6 +3,8 @@ import {
   ArrowRight,
   BatteryCharging,
   BookOpen,
+  Check,
+  ChevronRight,
   CircuitBoard,
   Clock3,
   FlaskConical,
@@ -11,6 +13,7 @@ import {
   House,
   Infinity as InfinityIcon,
   Keyboard,
+  Lock,
   MapPin,
   Play,
   RadioTower,
@@ -24,6 +27,14 @@ import {
   Warehouse,
   Zap,
 } from 'lucide-react'
+import {
+  CAMPAIGN_ACCENT,
+  CAMPAIGN_CHAPTERS,
+  CAMPAIGN_LENGTH,
+  campaignLocationAt,
+  campaignProgress,
+  chapterStage,
+} from '../data/campaign'
 import { FACTS } from '../data/facts'
 import {
   DIFFICULTIES,
@@ -49,9 +60,12 @@ interface MainMenuProps {
   muted: boolean
   sparks: number
   setup: MatchSetup
+  campaignStage: number
+  campaignComplete: boolean
   onSetupChange: (setup: MatchSetup) => void
   onPlay: () => void
   onStory: () => void
+  onCampaignContinue: () => void
   onEnergodex: () => void
   onShop: () => void
   onAchievements: () => void
@@ -83,9 +97,12 @@ export function MainMenu({
   muted,
   sparks,
   setup,
+  campaignStage,
+  campaignComplete,
   onSetupChange,
   onPlay,
   onStory,
+  onCampaignContinue,
   onEnergodex,
   onShop,
   onAchievements,
@@ -100,6 +117,10 @@ export function MainMenu({
   ]
   const locationDef = LOCATION_BY_ID[setup.location] ?? LOCATION_BY_ID.apartment
   const difficultyDef = DIFFICULTY_BY_ID[setup.difficulty] ?? DIFFICULTY_BY_ID.normal
+  const progress = campaignProgress(campaignStage)
+  const currentChapter = campaignLocationAt(campaignStage)
+  // Глава открыта, если её номер не больше текущего рубежа маршрута.
+  const canPickLocation = (id: (typeof LOCATIONS)[number]['id']) => chapterStage(id) <= progress + 1
 
   return (
     <div className="relative h-full w-full overflow-y-auto">
@@ -279,29 +300,125 @@ export function MainMenu({
                 <div className="grid grid-cols-2 gap-1.5">
                   {LOCATIONS.map((def) => {
                     const active = def.id === setup.location
+                    const unlocked = canPickLocation(def.id)
                     const Icon = LOCATION_ICON[def.id]
                     return (
                       <button
                         key={def.id}
                         type="button"
-                        onClick={() => onSetupChange({ ...setup, location: def.id })}
+                        disabled={!unlocked}
                         aria-pressed={active}
-                        className={`flex flex-col items-center gap-1 rounded-xl border px-1.5 py-2 text-[10px] font-medium leading-tight transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ember ${
-                          active
-                            ? 'border-mint/40 bg-mint/10 text-mint'
-                            : 'border-white/10 bg-white/[0.03] text-slate-400 hover:border-white/20 hover:text-slate-200'
+                        title={unlocked ? undefined : t('campaignLocked')}
+                        onClick={() => {
+                          if (!unlocked) return
+                          onSetupChange({ ...setup, location: def.id })
+                        }}
+                        className={`relative flex flex-col items-center gap-1 rounded-xl border px-1.5 py-2 text-[10px] font-medium leading-tight transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ember ${
+                          !unlocked
+                            ? 'cursor-not-allowed border-white/[0.06] bg-white/[0.015] text-slate-600'
+                            : active
+                              ? 'border-mint/40 bg-mint/10 text-mint'
+                              : 'border-white/10 bg-white/[0.03] text-slate-400 hover:border-white/20 hover:text-slate-200'
                         }`}
                       >
-                        <Icon className="h-4 w-4" aria-hidden />
+                        {!unlocked ? (
+                          <Lock className="h-4 w-4" aria-hidden />
+                        ) : (
+                          <Icon className="h-4 w-4" aria-hidden />
+                        )}
                         <span className="text-center">{locationName(def, lang)}</span>
+                        {!unlocked && (
+                          <span className="text-[8px] uppercase tracking-[0.12em] text-slate-600">
+                            {t('campaignSubtitle', {
+                              stage: Math.min(chapterStage(def.id), CAMPAIGN_LENGTH),
+                              total: CAMPAIGN_LENGTH,
+                            })}
+                          </span>
+                        )}
                       </button>
                     )
                   })}
                 </div>
                 <p className="mt-1.5 min-h-5 text-[10px] leading-relaxed text-slate-500">
-                  {locationHint(locationDef, lang)}
+                  {canPickLocation(locationDef.id)
+                    ? locationHint(locationDef, lang)
+                    : t('campaignLocked')}
                 </p>
               </div>
+            </div>
+
+            <div className="mt-5 rounded-2xl border border-white/[0.07] bg-white/[0.025] px-3.5 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                  <ScrollText className="h-3.5 w-3.5" style={{ color: CAMPAIGN_ACCENT }} aria-hidden />
+                  {t('campaignLabel')}
+                  <span className="text-slate-600">
+                    {t('campaignProgress', { done: progress, total: CAMPAIGN_LENGTH })}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={onCampaignContinue}
+                  className="group inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[10px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ember"
+                  style={{
+                    borderColor: `${CAMPAIGN_ACCENT}44`,
+                    backgroundColor: `${CAMPAIGN_ACCENT}12`,
+                    color: CAMPAIGN_ACCENT,
+                  }}
+                >
+                  {campaignComplete ? t('goNoChapter') : t('campaignContinue')}
+                  <ChevronRight
+                    className="h-3 w-3 transition-transform group-hover:translate-x-0.5"
+                    aria-hidden
+                  />
+                </button>
+              </div>
+              <ol className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                {CAMPAIGN_CHAPTERS.map((chapter, index) => {
+                  const done = chapter.stage <= progress
+                  const available = chapter.stage <= progress + 1
+                  const isCurrent = chapter.id === currentChapter.id
+                  const DefIcon = LOCATION_ICON[chapter.id]
+                  return (
+                    <li key={chapter.id} className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={!available}
+                        title={available ? undefined : t('campaignLocked')}
+                        onClick={() =>
+                          onSetupChange({
+                            ...setup,
+                            location: chapter.id,
+                            mode: setup.mode === 'sandbox' ? 'classic' : setup.mode,
+                          })
+                        }
+                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-semibold transition-colors ${
+                          done
+                            ? 'border-mint/25 bg-mint/[0.07] text-mint/90 hover:border-mint/40'
+                            : available
+                              ? isCurrent
+                                ? 'border-ember/40 bg-ember/10 text-ember'
+                                : 'border-ember/25 bg-ember/[0.06] text-ember/80 hover:border-ember/40'
+                              : 'cursor-not-allowed border-white/[0.06] bg-white/[0.02] text-slate-600'
+                        }`}
+                      >
+                        {done ? (
+                          <Check className="h-3 w-3" aria-hidden />
+                        ) : available ? (
+                          <Zap className="h-3 w-3" aria-hidden />
+                        ) : (
+                          <Lock className="h-3 w-3" aria-hidden />
+                        )}
+                        <DefIcon className="h-3 w-3" aria-hidden />
+                        {locationName(chapter.location, lang)}
+                      </button>
+                      {index < CAMPAIGN_CHAPTERS.length - 1 && (
+                        <ChevronRight className="h-3 w-3 text-slate-700" aria-hidden />
+                      )}
+                    </li>
+                  )
+                })}
+              </ol>
             </div>
 
             <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">

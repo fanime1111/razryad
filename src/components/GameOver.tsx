@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion'
 import {
+  ArrowRight,
   BadgeCheck,
   BatteryCharging,
   BookOpen,
@@ -34,8 +35,13 @@ interface GameOverProps {
   newFactIds: string[]
   newAchievementIds: string[]
   sparksEarned: number
+  /** Следующая глава маршрута открыта этой победой. */
+  nextChapterName?: string | null
+  /** Маршрут пройден целиком — продолжать некуда. */
+  routeComplete?: boolean
   onRestart: () => void
   onMenu: () => void
+  onContinue: () => void
 }
 
 function formatTime(totalSeconds: number): string {
@@ -59,8 +65,11 @@ export function GameOver({
   newFactIds,
   newAchievementIds,
   sparksEarned,
+  nextChapterName,
+  routeComplete,
   onRestart,
   onMenu,
+  onContinue,
 }: GameOverProps) {
   const { lang, t } = useI18n()
   const victory = result === 'victory'
@@ -329,11 +338,34 @@ export function GameOver({
           </div>
         </div>
 
-        <div className="mt-5 grid gap-2 sm:grid-cols-2">
+        <div
+          className={`mt-5 grid gap-2 ${nextChapterName ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}
+        >
+          <button
+            type="button"
+            onClick={onContinue}
+            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-ember px-5 py-3 text-sm font-bold text-[#1a1205] shadow-[0_18px_40px_-20px_rgba(242,184,75,0.75)] transition-colors hover:bg-ember-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ember"
+          >
+            <ArrowRight className="h-4 w-4" aria-hidden />
+            <span className="flex flex-col items-start leading-tight">
+              <span>
+                {nextChapterName
+                  ? t('goNextChapter')
+                  : routeComplete
+                    ? t('goMenu')
+                    : t('goContinue')}
+              </span>
+              {nextChapterName && (
+                <span className="max-w-[9rem] truncate text-[10px] font-semibold text-[#1a1205]/75">
+                  {nextChapterName}
+                </span>
+              )}
+            </span>
+          </button>
           <button
             type="button"
             onClick={onRestart}
-            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-ember px-5 py-3 text-sm font-bold text-[#1a1205] shadow-[0_18px_40px_-20px_rgba(242,184,75,0.75)] transition-colors hover:bg-ember-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ember"
+            className="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.05] px-5 py-3 text-sm font-semibold text-slate-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ember"
           >
             <RotateCcw className="h-4 w-4" aria-hidden />
             {t('goRestart')}

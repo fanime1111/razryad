@@ -1,4 +1,9 @@
 
+import {
+  CAMPAIGN_BY_ID,
+  CAMPAIGN_CHAPTERS,
+} from '../data/campaign'
+import type { CampaignChapterId } from '../data/campaign'
 import type { DifficultyId } from '../game/difficulty'
 import { DIFFICULTY_BY_ID } from '../game/difficulty'
 import type { LocationId } from '../game/locations'
@@ -19,6 +24,7 @@ const SKINS_KEY = 'razryad_skins_v1'
 const SKIN_ACTIVE_KEY = 'razryad_skin_active_v1'
 const ACHIEVEMENTS_KEY = 'razryad_achievements_v1'
 const LIFETIME_KEY = 'razryad_lifetime_v1'
+const CAMPAIGN_KEY = 'razryad_campaign_v1'
 
 export interface MatchSetup {
   difficulty: DifficultyId
@@ -207,6 +213,53 @@ export function loadSetup(): MatchSetup {
 
 export function saveSetup(setup: MatchSetup): void {
   writeStorage(SETUP_KEY, setup)
+}
+
+/**
+ * Прогресс кампании: номер текущей (самой дальней открытой) главы и сколько
+ * побед набрано в каждой локации — по ним чередуются эпизоды после боя.
+ */
+export interface CampaignProgress {
+  stage: number
+  victories: Partial<Record<LocationId, number>>
+}
+
+export function loadCampaign(): CampaignProgress {
+  const value = readStorage<Partial<CampaignProgress>>(CAMPAIGN_KEY, {})
+  const victories: Partial<Record<LocationId, number>> = {}
+  if (value.victories && typeof value.victories === 'object') {
+    for (const [id, count] of Object.entries(value.victories)) {
+      if (id in LOCATION_BY_ID) victories[id as LocationId] = Math.max(0, Number(count) || 0)
+    }
+  }
+  const stage = Math.min(
+    Math.max(1, Number(value.stage) || 1),
+    CAMPAIGN_CHAPTERS.length,
+  )
+  return { stage, victories }
+}
+
+export function saveCampaign(progress: CampaignProgress): CampaignProgress {
+  writeStorage(CAMPAIGN_KEY, progress)
+  return progress
+}
+
+export function loadVictories(location: LocationId): number {
+  return loadCampaign().victories[location] ?? 0
+}
+
+/** Записывает победу в главе и открывает следующую локацию маршрута. */
+export function recordCampaignVictory(location: LocationId): CampaignProgress {
+  const current = loadCampaign()
+  const chapter = CAMPAIGN_BY_ID[location as CampaignChapterId]
+  const victories = {
+    ...current.victories,
+    [location]: (current.victories[location] ?? 0) + 1,
+  }
+  const stage = chapter
+    ? Math.max(current.stage, Math.min(CAMPAIGN_CHAPTERS.length, chapter.stage + 1))
+    : current.stage
+  return saveCampaign({ stage, victories })
 }
 
 export function loadStorySeen(): boolean {

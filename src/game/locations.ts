@@ -66,42 +66,22 @@ export interface LocationDef {
   theme: LocationTheme
 }
 
+/**
+ * Глава 1 пока намеренно однообразная: только «забытые зарядки»,
+ * растёт лишь плотность волны. Остальная техника появится позже.
+ */
 const APARTMENT_WAVES: WaveDef[] = [
-  { startSec: 0, endSec: 45, types: ['charger'], spawnRate: 1.25, eliteChance: 0 },
-  {
-    startSec: 45,
-    endSec: 90,
-    types: ['charger', 'incandescent'],
-    spawnRate: 1.5,
-    eliteChance: 0,
-  },
-  {
-    startSec: 90,
-    endSec: 135,
-    types: ['charger', 'incandescent', 'standby_tv'],
-    spawnRate: 2,
-    eliteChance: 0.01,
-  },
-  {
-    startSec: 135,
-    endSec: 180,
-    types: ['charger', 'incandescent', 'standby_tv', 'kettle_scale'],
-    spawnRate: 2.5,
-    eliteChance: 0.02,
-  },
-  {
-    startSec: 180,
-    endSec: 240,
-    types: ['charger', 'incandescent', 'standby_tv', 'kettle_scale', 'open_fridge'],
-    spawnRate: 3.2,
-    eliteChance: 0.06,
-  },
+  { startSec: 0, endSec: 45, types: ['charger'], spawnRate: 1.1, eliteChance: 0 },
+  { startSec: 45, endSec: 90, types: ['charger'], spawnRate: 1.5, eliteChance: 0 },
+  { startSec: 90, endSec: 135, types: ['charger'], spawnRate: 1.9, eliteChance: 0.01 },
+  { startSec: 135, endSec: 180, types: ['charger'], spawnRate: 2.4, eliteChance: 0.02 },
+  { startSec: 180, endSec: 240, types: ['charger'], spawnRate: 3, eliteChance: 0.04 },
   {
     startSec: 240,
     endSec: Number.POSITIVE_INFINITY,
-    types: ['charger', 'incandescent', 'standby_tv', 'kettle_scale', 'open_fridge'],
-    spawnRate: 3.5,
-    eliteChance: 0.08,
+    types: ['charger'],
+    spawnRate: 3.4,
+    eliteChance: 0.06,
   },
 ]
 
@@ -247,8 +227,8 @@ export const LOCATIONS: LocationDef[] = [
     nameBe: 'Начная кватэра',
     tagline: 'Скрипучий паркет, забытые зарядки и техника в режиме ожидания.',
     taglineBe: 'Скрыпучы паркет, забытыя зарадкі і тэхніка ў рэжыме чакання.',
-    enemiesHint: 'Зарядки, лампы, телевизоры и холодильник',
-    enemiesHintBe: 'Зарадкі, лямпы, тэлевізары і халадзільнік',
+    enemiesHint: 'Пока только забытые зарядки — но их всё больше',
+    enemiesHintBe: 'Пакуль толькі забытыя зарадкі — але іх усё больш',
     waves: APARTMENT_WAVES,
     theme: {
       style: 'planks',

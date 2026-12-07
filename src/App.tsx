@@ -3,6 +3,8 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, Keyboard, Sparkles } from 'lucide-react'
 import { Achievements } from './components/Achievements'
 import { AchievementToast } from './components/AchievementToast'
+import { CampaignInterlude } from './components/CampaignInterlude'
+import type { InterludeMode } from './components/CampaignInterlude'
 import { DilemmaModal } from './components/DilemmaModal'
 import { Energodex } from './components/Energodex'
 import { GameCanvas } from './components/GameCanvas'
@@ -19,6 +21,15 @@ import { UpgradeModal } from './components/UpgradeModal'
 import { CONFIG } from './game/config'
 import { DIFFICULTY_BY_ID, difficultyName } from './game/difficulty'
 import { activeSynergies } from './data/synergies'
+import {
+  campaignLocationAt,
+  campaignOpening,
+  campaignScene,
+  chapterStage,
+  isCampaignComplete,
+  nextChapterAfter,
+  type StoryScene,
+} from './data/campaign'
 import type { Game } from './game/engine'
 import { LOCATION_BY_ID, locationName } from './game/locations'
 import { sound } from './game/sound'
@@ -40,6 +51,7 @@ import { SKIN_BY_ID } from './data/skins'
 import {
   addSparks,
   loadActiveSkin,
+  loadCampaign,
   loadLifetime,
   loadMuted,
   loadOpenedFacts,
@@ -50,6 +62,7 @@ import {
   loadStorySeen,
   loadUnlockedAchievements,
   openFact,
+  recordCampaignVictory,
   saveActiveSkin,
   saveMuted,
   saveRun,
@@ -60,9 +73,33 @@ import {
   unlockAchievement,
   unlockSkin,
 } from './lib/progress'
-import type { MatchSetup } from './lib/progress'
+import type { CampaignProgress, MatchSetup } from './lib/progress'
 
-type Screen = 'menu' | 'story' | 'playing' | 'energodex' | 'gameover' | 'shop' | 'achievements'
+type Screen =
+  | 'menu'
+  | 'story'
+  | 'playing'
+  | 'energodex'
+  | 'gameover'
+  | 'shop'
+  | 'achievements'
+  | 'interlude'
+
+interface InterludeState {
+  scene: StoryScene
+  mode: InterludeMode
+  routeStage: number
+  location: MatchSetup['location']
+}
+
+interface PendingFinish {
+  victory: boolean
+  stats: RunStats
+  stage: number
+  location: MatchSetup['location']
+  scene: StoryScene | null
+  nextLocation: MatchSetup['location'] | null
+}
 
 interface HudState {
   hp: number
@@ -103,6 +140,9 @@ export default function App() {
   const [sandboxOpen, setSandboxOpen] = useState(false)
   const [paused, setPaused] = useState(false)
   const [storyTarget, setStoryTarget] = useState<'play' | 'menu'>('play')
+  const [campaign, setCampaign] = useState<CampaignProgress>(loadCampaign)
+  const [interlude, setInterlude] = useState<InterludeState | null>(null)
+  const [nextChapterName, setNextChapterName] = useState<string | null>(null)
   const [opened, setOpened] = useState<string[]>(loadOpenedFacts)
   const [records, setRecords] = useState(loadRecords)
   const [muted, setMuted] = useState(loadMuted)
@@ -118,6 +158,7 @@ export default function App() {
   const openedAtStart = useRef<string[]>([])
   const killsRef = useRef(0)
   const levelsRef = useRef<Record<string, number>>({})
+  const pendingFinish = useRef<PendingFinish | null>(null)
 
   useEffect(() => {
     sound.setMuted(muted)
@@ -177,6 +218,8 @@ export default function App() {
     if (!game) return
 
     const finish = (victory: boolean, runStats: RunStats) => {
+      const stage = campaign.stage
+      const location = setup.location
       const before = new Set(openedAtStart.current)
       setNewFactIds(runStats.newFactIds.filter((id) => !before.has(id)))
 
@@ -208,6 +251,25 @@ export default function App() {
       setUnlockedAch(next)
       setNewAchievementIds(hits.map((hit) => hit.id))
 
+      // Сюжетный роутинг: поражение или не-классика — сразу сводка,
+      // победа в главе маршрута — эпизод новеллы, потом сводка.
+      const isCampaign = setup.mode === 'classic'
+      let progressNow = campaign
+      if (victory && isCampaign) {
+        progressNow = recordCampaignVictory(location)
+        setCampaign(progressNow)
+      }
+      const scene =
+        victory && isCampaign
+          ? campaignScene(
+              location,
+              progressNow.victories[location] ?? 0,
+              stage === chapterStage(location),
+            )
+          : null
+      const nextLocation = victory && isCampaign ? nextChapterAfter(location)?.id ?? null : null
+      pendingFinish.current = { victory, stats: runStats, stage, location, scene, nextLocation }
+
       setStats(runStats)
       setResult(victory ? 'victory' : 'blackout')
       setOffer(null)
@@ -216,7 +278,13 @@ export default function App() {
       setBoss(null)
       setSandboxOpen(false)
       setPaused(false)
-      setScreen('gameover')
+      if (scene) {
+        setInterlude({ scene, mode: 'ending', routeStage: progressNow.stage, location })
+        setScreen('interlude')
+      } else {
+        setNextChapterName(null)
+        setScreen('gameover')
+      }
     }
 
     const offs = [
@@ -269,11 +337,16 @@ export default function App() {
     }
   }, [game])
 
-  const startGame = () => {
+  const startGame = (overrideSetup?: MatchSetup) => {
+    const active = overrideSetup ?? setup
+    if (overrideSetup && overrideSetup !== setup) setSetup(overrideSetup)
     const openedNow = loadOpenedFacts()
     openedAtStart.current = openedNow
     killsRef.current = 0
     levelsRef.current = {}
+    pendingFinish.current = null
+    setInterlude(null)
+    setNextChapterName(null)
     setOpened(openedNow)
     setStats(null)
     setNewFactIds([])
@@ -281,7 +354,7 @@ export default function App() {
     setSparksEarned(0)
     setHud({
       ...initialHud(),
-      timeLeftSec: setup.mode === 'endless' ? 0 : CONFIG.game.durationSec,
+      timeLeftSec: active.mode === 'endless' ? 0 : CONFIG.game.durationSec,
     })
     setBoss(null)
     setBuffs(INITIAL_BUFFS)
@@ -300,15 +373,6 @@ export default function App() {
     setScreen('playing')
   }
 
-  const beginPlay = () => {
-    if (loadStorySeen()) {
-      startGame()
-      return
-    }
-    setStoryTarget('play')
-    setScreen('story')
-  }
-
   const openStory = () => {
     setStoryTarget('menu')
     setScreen('story')
@@ -321,6 +385,86 @@ export default function App() {
     } else {
       startGame()
     }
+  }
+
+  /** Вступление к открытой главе маршрута перед боем. */
+  const launchChapter = (overrideSetup?: MatchSetup) => {
+    const active = overrideSetup ?? setup
+    const scene =
+      active.mode === 'classic' ? campaignOpening(active.location, campaign.stage) : null
+    if (scene) {
+      setInterlude({
+        scene,
+        mode: 'opening',
+        routeStage: campaign.stage,
+        location: active.location,
+      })
+      setScreen('interlude')
+      return
+    }
+    startGame(overrideSetup)
+  }
+
+  const beginPlay = () => {
+    if (loadCampaign().stage > 1) {
+      launchChapter()
+      return
+    }
+    if (loadStorySeen()) {
+      launchChapter()
+      return
+    }
+    setStoryTarget('play')
+    setScreen('story')
+  }
+
+  /** «Продолжить маршрут»: глава на текущем рубеже, классика, режим нормальный. */
+  const continueCampaign = () => {
+    const chapter = campaignLocationAt(campaign.stage)
+    setSetup({
+      ...setup,
+      location: chapter.id,
+      mode: 'classic',
+    })
+    launchChapter({ ...setup, location: chapter.id, mode: 'classic' })
+  }
+
+  const finishInterlude = () => {
+    const mode = interlude?.mode
+    setInterlude(null)
+    if (mode === 'opening') {
+      startGame()
+      return
+    }
+    if (mode === 'ending') {
+      const pending = pendingFinish.current
+      const name = pending?.nextLocation
+        ? locationName(LOCATION_BY_ID[pending.nextLocation], lang)
+        : null
+      setNextChapterName(name)
+      setScreen('gameover')
+      return
+    }
+    setScreen('menu')
+  }
+
+  /** «Продолжить» со сводки: сразу следующий эпизод маршрута. */
+  const handleGameOverContinue = () => {
+    const pending = pendingFinish.current
+    if (pending?.victory) {
+      if (pending.nextLocation) {
+        const next = { ...setup, location: pending.nextLocation, mode: 'classic' as const }
+        setSetup(next)
+        pendingFinish.current = null
+        launchChapter(next)
+        return
+      }
+      // Финальная глава закрыта — маршрут пройден, возвращаемся в меню.
+      pendingFinish.current = null
+      setScreen('menu')
+      return
+    }
+    startGame()
   }
 
   const toggleMute = () => {
@@ -415,8 +559,17 @@ export default function App() {
       setOwnedSkins(loadOwnedSkins())
       setActiveSkin(loadActiveSkin())
       setUnlockedAch(loadUnlockedAchievements())
+      setCampaign(loadCampaign())
     }
   }, [screen])
+
+  // Локации маршрута не должны оставаться запертыми, даже если настройки сохранились
+  // с более далёкой локации до открытия глав.
+  useEffect(() => {
+    if (screen === 'menu' && chapterStage(setup.location) > campaign.stage) {
+      setSetup({ ...setup, location: campaignLocationAt(campaign.stage).id })
+    }
+  }, [screen, setup, campaign])
 
   const locationDef = LOCATION_BY_ID[setup.location] ?? LOCATION_BY_ID.apartment
   const difficultyDef = DIFFICULTY_BY_ID[setup.difficulty] ?? DIFFICULTY_BY_ID.normal
@@ -440,9 +593,12 @@ export default function App() {
               muted={muted}
               sparks={sparks}
               setup={setup}
+              campaignStage={campaign.stage}
+              campaignComplete={isCampaignComplete(campaign.victories)}
               onSetupChange={setSetup}
               onPlay={beginPlay}
               onStory={openStory}
+              onCampaignContinue={continueCampaign}
               onEnergodex={() => setScreen('energodex')}
               onShop={() => setScreen('shop')}
               onAchievements={() => setScreen('achievements')}
@@ -466,6 +622,22 @@ export default function App() {
           )}
 
           {screen === 'story' && <StoryIntro onFinish={finishStory} />}
+
+          {screen === 'interlude' && interlude && (
+            <CampaignInterlude
+              scene={interlude.scene}
+              mode={interlude.mode}
+              routeStage={interlude.routeStage}
+              routeComplete={isCampaignComplete(campaign.victories)}
+              location={interlude.location}
+              onFinish={finishInterlude}
+              onLocations={() => {
+                pendingFinish.current = null
+                setInterlude(null)
+                setScreen('menu')
+              }}
+            />
+          )}
 
           {screen === 'playing' && (
             <div className="relative h-full w-full select-none overflow-hidden bg-ink">
@@ -579,8 +751,11 @@ export default function App() {
               newFactIds={newFactIds}
               newAchievementIds={newAchievementIds}
               sparksEarned={sparksEarned}
-              onRestart={startGame}
+              nextChapterName={nextChapterName}
+              routeComplete={result === 'victory' && isCampaignComplete(campaign.victories)}
+              onRestart={() => startGame()}
               onMenu={() => setScreen('menu')}
+              onContinue={handleGameOverContinue}
             />
           )}
         </motion.div>
