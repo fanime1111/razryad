@@ -253,7 +253,7 @@ export default function App() {
 
       // Сюжетный роутинг: поражение или не-классика — сразу сводка,
       // победа в главе маршрута — эпизод новеллы, потом сводка.
-      const isCampaign = setup.mode === 'classic'
+      const isCampaign = setup.mode === 'classic' && !setup.unlockAll
       let progressNow = campaign
       if (victory && isCampaign) {
         progressNow = recordCampaignVictory(location)
@@ -406,6 +406,10 @@ export default function App() {
   }
 
   const beginPlay = () => {
+    if (setup.unlockAll) {
+      startGame()
+      return
+    }
     if (loadCampaign().stage > 1) {
       launchChapter()
       return
@@ -425,8 +429,9 @@ export default function App() {
       ...setup,
       location: chapter.id,
       mode: 'classic',
+      unlockAll: false,
     })
-    launchChapter({ ...setup, location: chapter.id, mode: 'classic' })
+    launchChapter({ ...setup, location: chapter.id, mode: 'classic', unlockAll: false })
   }
 
   const finishInterlude = () => {
@@ -453,7 +458,7 @@ export default function App() {
     const pending = pendingFinish.current
     if (pending?.victory) {
       if (pending.nextLocation) {
-        const next = { ...setup, location: pending.nextLocation, mode: 'classic' as const }
+        const next = { ...setup, location: pending.nextLocation, mode: 'classic' as const, unlockAll: false }
         setSetup(next)
         pendingFinish.current = null
         launchChapter(next)
@@ -566,7 +571,7 @@ export default function App() {
   // Локации маршрута не должны оставаться запертыми, даже если настройки сохранились
   // с более далёкой локации до открытия глав.
   useEffect(() => {
-    if (screen === 'menu' && chapterStage(setup.location) > campaign.stage) {
+    if (screen === 'menu' && !setup.unlockAll && chapterStage(setup.location) > campaign.stage) {
       setSetup({ ...setup, location: campaignLocationAt(campaign.stage).id })
     }
   }, [screen, setup, campaign])

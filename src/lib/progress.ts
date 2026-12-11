@@ -30,12 +30,15 @@ export interface MatchSetup {
   difficulty: DifficultyId
   location: LocationId
   mode: GameMode
+  /** Свободный режим: все главы и локации открыты, прогресс маршрута не меняется. */
+  unlockAll: boolean
 }
 
 export const DEFAULT_SETUP: MatchSetup = {
   difficulty: 'normal',
   location: 'apartment',
   mode: 'classic',
+  unlockAll: false,
 }
 
 export const DEFAULT_RECORDS: Records = {
@@ -208,7 +211,7 @@ export function loadSetup(): MatchSetup {
       : DEFAULT_SETUP.location
   const mode: GameMode =
     value.mode === 'sandbox' ? 'sandbox' : value.mode === 'endless' ? 'endless' : 'classic'
-  return { difficulty, location, mode }
+  return { difficulty, location, mode, unlockAll: value.unlockAll === true }
 }
 
 export function saveSetup(setup: MatchSetup): void {

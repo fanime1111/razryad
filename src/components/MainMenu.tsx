@@ -22,6 +22,7 @@ import {
   Sunrise,
   Swords,
   Trophy,
+  Unlock,
   Volume2,
   VolumeX,
   Warehouse,
@@ -119,8 +120,11 @@ export function MainMenu({
   const difficultyDef = DIFFICULTY_BY_ID[setup.difficulty] ?? DIFFICULTY_BY_ID.normal
   const progress = campaignProgress(campaignStage)
   const currentChapter = campaignLocationAt(campaignStage)
-  // Глава открыта, если её номер не больше текущего рубежа маршрута.
-  const canPickLocation = (id: (typeof LOCATIONS)[number]['id']) => chapterStage(id) <= progress + 1
+  const freePlay = setup.unlockAll
+  // Глава открыта, если её номер не больше текущего рубежа маршрута,
+  // либо если включён свободный режим — там доступно всё сразу.
+  const canPickLocation = (id: (typeof LOCATIONS)[number]['id']) =>
+    freePlay || chapterStage(id) <= progress + 1
 
   return (
     <div className="relative h-full w-full overflow-y-auto">
@@ -194,6 +198,46 @@ export function MainMenu({
 
             <div className="mt-6">
               <div className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                <ScrollText className="h-3.5 w-3.5 text-mint" aria-hidden />
+                {t('playModeLabel')}
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSetupChange({ ...setup, unlockAll: false, mode: 'classic' })
+                  }
+                  aria-pressed={!freePlay}
+                  className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ember ${
+                    !freePlay
+                      ? 'border-mint/40 bg-mint/10 text-mint'
+                      : 'border-white/10 bg-white/[0.03] text-slate-400 hover:border-white/20 hover:text-slate-200'
+                  }`}
+                >
+                  <ScrollText className="h-3.5 w-3.5" aria-hidden />
+                  {t('playModeStory')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSetupChange({ ...setup, unlockAll: true })}
+                  aria-pressed={freePlay}
+                  className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ember ${
+                    freePlay
+                      ? 'border-violet-400/40 bg-violet-400/10 text-violet-200'
+                      : 'border-white/10 bg-white/[0.03] text-slate-400 hover:border-white/20 hover:text-slate-200'
+                  }`}
+                >
+                  <Unlock className="h-3.5 w-3.5" aria-hidden />
+                  {t('playModeFree')}
+                </button>
+              </div>
+              <p className="mt-1.5 min-h-5 text-[10px] leading-relaxed text-slate-500">
+                {freePlay ? t('playModeFreeHint') : t('playModeStoryHint')}
+              </p>
+            </div>
+
+            <div className="mt-6">
+              <div className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
                 <Sparkles className="h-3.5 w-3.5 text-violet-300" aria-hidden />
                 {t('modeLabel')}
               </div>
@@ -213,7 +257,7 @@ export function MainMenu({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onSetupChange({ ...setup, mode: 'endless' })}
+                  onClick={() => onSetupChange({ ...setup, mode: 'endless', unlockAll: true })}
                   aria-pressed={setup.mode === 'endless'}
                   className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ember ${
                     setup.mode === 'endless'
@@ -226,7 +270,7 @@ export function MainMenu({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onSetupChange({ ...setup, mode: 'sandbox' })}
+                  onClick={() => onSetupChange({ ...setup, mode: 'sandbox', unlockAll: true })}
                   aria-pressed={setup.mode === 'sandbox'}
                   className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ember ${
                     setup.mode === 'sandbox'
@@ -347,7 +391,41 @@ export function MainMenu({
               </div>
             </div>
 
-            <div className="mt-5 rounded-2xl border border-white/[0.07] bg-white/[0.025] px-3.5 py-3">
+            {freePlay ? (
+              <div className="mt-5 rounded-2xl border border-violet-400/20 bg-violet-400/[0.05] px-3.5 py-3">
+                <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-violet-300">
+                  <Unlock className="h-3.5 w-3.5" aria-hidden />
+                  {t('playModeFreePanelTitle')}
+                </div>
+                <p className="mt-1.5 text-[10px] leading-relaxed text-slate-400">
+                  {t('playModeFreePanelText')}
+                </p>
+                <ol className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  {CAMPAIGN_CHAPTERS.map((chapter) => {
+                    const active = chapter.id === setup.location
+                    const DefIcon = LOCATION_ICON[chapter.id]
+                    return (
+                      <li key={chapter.id}>
+                        <button
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => onSetupChange({ ...setup, location: chapter.id })}
+                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ember ${
+                            active
+                              ? 'border-violet-300/50 bg-violet-400/15 text-violet-100'
+                              : 'border-white/10 bg-white/[0.03] text-slate-400 hover:border-white/20 hover:text-slate-200'
+                          }`}
+                        >
+                          <DefIcon className="h-3 w-3" aria-hidden />
+                          {locationName(chapter.location, lang)}
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ol>
+              </div>
+            ) : (
+              <div className="mt-5 rounded-2xl border border-white/[0.07] bg-white/[0.025] px-3.5 py-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
                   <ScrollText className="h-3.5 w-3.5" style={{ color: CAMPAIGN_ACCENT }} aria-hidden />
@@ -419,7 +497,8 @@ export function MainMenu({
                   )
                 })}
               </ol>
-            </div>
+              </div>
+            )}
 
             <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <motion.button
